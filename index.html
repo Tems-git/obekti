@@ -669,7 +669,7 @@ if(LANG==='en'){
   .observe(document.body,{childList:true,subtree:true,characterData:true});
 }
 
-const APP_VER='36';
+const APP_VER='37';
 /* ====================== helpers ====================== */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1508,15 +1508,26 @@ function openWipe(){
 }
 
 /* ====================== record actions ====================== */
+// share a site as a Google Maps link with its name and address (myHyundai and other apps accept it from the share menu)
+async function sharePoint(r){
+ const ll=fx(r.lat)+','+fx(r.lon),url=`https://www.google.com/maps/search/?api=1&query=${ll}`;
+ const title=`${r.id} ${r.name||''}`.trim();
+ const text=[title,r.addr||'',ll].filter(Boolean).join('\n');
+ if(navigator.share){try{await navigator.share({title,text,url});return;}catch(e){if(e.name==='AbortError')return;}}
+ try{await navigator.clipboard.writeText(text+'\n'+url);toast(T('Споделянето не е налично тук. Копирах точката и линка.','Sharing is not available here. The point and link were copied.'));}
+ catch(e){toast(url);}
+}
 function openActions(k){
  const r=L[KEYI.get(k)];if(!r)return;
  const p=sheet(`${r.id} ${r.name||''}`,`<p class="sub">${esc(r.own||'')}${r.opt?` · опция ${r.opt}`:''} · променен ${fmtDate(r.u)}${r.by?' от '+esc(r.by):''}</p>
  <div class="group">
+  <button class="row" type="button" data-a="share">${IC.share}<span>${T('Сподели точката','Share the point')}<small>${T('Към myHyundai (изпрати към колата), Viber, имейл…','To myHyundai (send to car), Viber, e-mail…')}</small></span></button>
   <button class="row" type="button" data-a="edit">${IC.edit}<span>Редактирай</span></button>
   <button class="row" type="button" data-a="near">${IC.near}<span>Покажи най-близките обекти</span></button>
   <button class="row danger" type="button" data-a="del">${IC.trash}<span>Изтрий обекта<small>Изтриването се предава и с пакета</small></span></button>
  </div>`);
  p.addEventListener('click',async e=>{const a=e.target.closest('[data-a]');if(!a)return;
+  if(a.dataset.a==='share'){sharePoint(r);return;}
   if(a.dataset.a==='edit')openEdit(r);
   else if(a.dataset.a==='near'){closeSheet();stopMe();near={type:'site',k:r.k,lat:r.lat,lon:r.lon,id:r.id,name:r.name};q.value='';search();window.scrollTo(0,0);}
   else if(a.dataset.a==='del'){const idx=ALL.findIndex(x=>x.k===r.k);const before={...ALL[idx]};
