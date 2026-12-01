@@ -669,7 +669,7 @@ if(LANG==='en'){
   .observe(document.body,{childList:true,subtree:true,characterData:true});
 }
 
-const APP_VER='38';
+const APP_VER='39';
 /* ====================== helpers ====================== */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -745,6 +745,9 @@ const PLACE_RE=/(?:^|[\s,(;])(гр|град|с|село)\.?\s+([А-ЯA-Z][^,();\
 function placeOf(a){const m=String(a||'').match(PLACE_RE);if(!m)return '';return (/^гр|^град/.test(m[1])?'гр. ':'с. ')+m[2].trim().replace(/\s+/g,' ');}
 function oblOf(a){const m=String(a||'').match(/обл\.\s*([^,(]+)/);return m?m[1].trim():'';}
 let PLACE=[],OBL=[];
+let GOF=[];
+// a site's values for a field across all its options (empty cells of some options do not count)
+const gvals=(i,fid)=>[...new Set((GOF[i]||[i]).map(j=>xv(j,fid)).filter(Boolean))];
 function rebuild(){
  L=ALL.filter(r=>!r.del);
  KEYI=new Map(L.map((r,i)=>[r.k,i]));
@@ -754,6 +757,7 @@ function rebuild(){
  L.forEach((r,i)=>{const k=String(r.id).toUpperCase();let g=gi.get(k);if(g===undefined){g=G.length;gi.set(k,g);G.push([]);}G[g].push(i);});
  G.forEach(p=>p.sort((a,b)=>(L[a].opt||1)-(L[b].opt||1)));
  G.sort((a,b)=>String(L[a[0]].id).localeCompare(String(L[b[0]].id),'bg',{numeric:true}));
+ GOF=[];G.forEach(p=>p.forEach(i=>{GOF[i]=p;}));
  const cnt=new Map();G.forEach(p=>{const o=ownerOf(L[p[0]]);cnt.set(o,(cnt.get(o)||0)+1)});
  OPS=[...cnt.entries()].sort((a,b)=>b[1]-a[1]).map(([o])=>o);
  OPCLS=new Map();let n=1;
@@ -782,7 +786,7 @@ function card(k){
  const isOrigin=near&&near.type==='site'&&g.some(p=>L[p].k===near.k);
  const xs0=r.x||{},acc=defBy(RX_ACCESS).map(d=>String(xs0[d.id]??'').trim()).find(Boolean);
  const lock=acc?`<span class="acclock" title="${esc(T('Достъп: ','Access: ')+acc)}" role="img" aria-label="${esc(T('Нужен достъп: ','Access required: ')+acc)}">${IC_LOCK}</span>`:'';
- const co=coloOf(r),stype=xval(r,RX_TYPE).find(Boolean)||'',oa=xval(r,RX_ONAIR).find(Boolean);
+ const co=coloOf(r),stype=xval(r,RX_TYPE).find(Boolean)||'',oa=g.map(j=>xval(L[j],RX_ONAIR).find(Boolean)).find(Boolean);
  const sameId=v=>String(v).toUpperCase().replace(/\s+/g,'')===String(r.id).toUpperCase().replace(/\s+/g,'');
  // header: status dot, ID (coloured by colocation role), name, owner and type, distance, menu
  let h=`<article class="c${isOrigin?' origin':''}" data-k="${k}"><div class="t">`+
@@ -1338,9 +1342,9 @@ function passes(i){
  if(FLT.role&&FLT.role.length&&!FLT.role.includes(coloOf(L[i]).role))return false;
  if(FLT.place.length&&!FLT.place.includes(PLACE[i]||EMPTY))return false;
  if(FLT.obl.length&&!FLT.obl.includes(OBL[i]||EMPTY))return false;
- for(const [fid,c] of Object.entries(FLT.f)){const v=xv(i,fid);
-  if(c.mode==='filled'&&!v)return false;if(c.mode==='empty'&&v)return false;
-  if(c.vals&&c.vals.length&&!c.vals.includes(v||EMPTY))return false;}
+ for(const [fid,c] of Object.entries(FLT.f)){const vs=gvals(i,fid);
+  if(c.mode==='filled'&&!vs.length)return false;if(c.mode==='empty'&&vs.length)return false;
+  if(c.vals&&c.vals.length&&!c.vals.some(v=>v===EMPTY?!vs.length:vs.includes(v)))return false;}
  if(PROJ){const it=projItem(L[i]);if(!it||it.del)return false;
   if(FLT.stage&&FLT.stage.length&&!FLT.stage.includes(stageOf(it)||EMPTY))return false;
   for(const [cid,c] of Object.entries(FLT.pf||{})){const v=String((it.x||{})[cid]??'').trim();
@@ -1367,7 +1371,7 @@ function renderPills(){const a=activeFilters(),box=$('#fPills'),b=$('#fBadge');
 $('#fPills').addEventListener('click',e=>{const p=e.target.closest('[data-fk]');if(!p)return;
  if(p.dataset.fk==='*'){FLT={dist:0,reg:[],role:[],place:[],obl:[],f:{},stage:[],pf:{}};saveFlt();}else clearFilter(p.dataset.fk);search();});
 // how many sites have each value (a site counts once even with several options)
-function facet(get){const c=new Map();G.forEach(pts=>{if(!projIn(pts))return;const s=new Set(pts.map(i=>get(i)||EMPTY));s.forEach(v=>c.set(v,(c.get(v)||0)+1));});
+function facet(get,site){const c=new Map();G.forEach(pts=>{if(!projIn(pts))return;const s=new Set(pts.map(i=>get(i)||EMPTY));if(site&&s.size>1)s.delete(EMPTY);s.forEach(v=>c.set(v,(c.get(v)||0)+1));});
  return [...c.entries()].sort((a,b)=>(a[0]===EMPTY)-(b[0]===EMPTY)||b[1]-a[1]||String(a[0]).localeCompare(String(b[0]),'bg'));}
 function vlist(key,entries,selected,emptyLabel){
  return `${entries.length>10?`<input class="inp" type="search" data-vf="${esc(key)}" placeholder="Търси в списъка…" autocomplete="off">`:''}
@@ -1390,7 +1394,7 @@ function openFilters(){
  if(rg.length>1)h+=`<div class="fsec"><h3>Район <small>първите 3 букви на Site ID</small>${FLT.reg.length?'<button type="button" data-clr="reg">Махни</button>':''}</h3>${vlist('reg',rg,FLT.reg,'')}</div>`;
  if(pl.filter(([v])=>v!==EMPTY).length>1)h+=`<div class="fsec"><h3>Населено място <small>от адреса</small>${FLT.place.length?'<button type="button" data-clr="place">Махни</button>':''}</h3>${vlist('place',pl,FLT.place,'няма в адреса')}</div>`;
  if(ob.filter(([v])=>v!==EMPTY).length>1)h+=`<div class="fsec"><h3>Област <small>от адреса</small>${FLT.obl.length?'<button type="button" data-clr="obl">Махни</button>':''}</h3>${vlist('obl',ob,FLT.obl,'няма в адреса')}</div>`;
- for(const d of D){const f=facet(i=>xv(i,d.id)),filled=f.filter(([v])=>v!==EMPTY);const c=FLT.f[d.id]||{};
+ for(const d of D){const f=facet(i=>xv(i,d.id),1),filled=f.filter(([v])=>v!==EMPTY);const c=FLT.f[d.id]||{};
   if(!filled.length)continue;
   const clr=FLT.f[d.id]?`<button type="button" data-clr="f:${esc(d.id)}">Махни</button>`:'';
   if((filled.length<=25||(RX_LISTF.test(d.name.trim())&&filled.length<=300))&&d.type!=='longtext')h+=`<div class="fsec"><h3>${esc(d.name)}${clr}</h3>${vlist('f:'+d.id,f,c.vals||[],'празно')}</div>`;
