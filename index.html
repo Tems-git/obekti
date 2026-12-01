@@ -669,7 +669,7 @@ if(LANG==='en'){
   .observe(document.body,{childList:true,subtree:true,characterData:true});
 }
 
-const APP_VER='39';
+const APP_VER='40';
 /* ====================== helpers ====================== */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1398,9 +1398,9 @@ function openFilters(){
   if(!filled.length)continue;
   const clr=FLT.f[d.id]?`<button type="button" data-clr="f:${esc(d.id)}">Махни</button>`:'';
   if((filled.length<=25||(RX_LISTF.test(d.name.trim())&&filled.length<=300))&&d.type!=='longtext')h+=`<div class="fsec"><h3>${esc(d.name)}${clr}</h3>${vlist('f:'+d.id,f,c.vals||[],'празно')}</div>`;
-  else{const e=(f.find(([v])=>v===EMPTY)||[,0])[1];
+  else{const e=(f.find(([v])=>v===EMPTY)||[,0])[1],filledN=G.filter(projIn).length-e;
    h+=`<div class="fsec"><h3>${esc(d.name)} <small>${num(filled.length)} различни стойности</small>${clr}</h3><div class="seg" data-seg="f:${esc(d.id)}">
-   ${[['','Всички'],['filled',`Попълнено`],['empty',`Празно (${num(e)})`]].map(([m,l])=>`<button type="button" data-v="${m}" aria-pressed="${(c.mode||'')===m}">${l}</button>`).join('')}</div></div>`;}}
+   ${[['','Всички'],['filled',`Попълнено (${num(filledN)})`],['empty',`Празно (${num(e)})`]].map(([m,l])=>`<button type="button" data-v="${m}" aria-pressed="${(c.mode||'')===m}">${l}</button>`).join('')}</div></div>`;}}
  if(!D.length||!D.some(d=>facet(i=>xv(i,d.id)).some(([v])=>v!==EMPTY)))h+=`<p class="sub">Добави колони във файла (например „Достъп“, „Тип“, „Лице за контакт“) и импортирай пак. Всяка колона става филтър тук.</p>`;
  h+=`<div class="fsticky"><button class="btn sec" type="button" id="fClear">Изчисти</button><button class="btn" type="button" id="fShow"></button></div>`;
  const p=sheet('Филтри',h);
