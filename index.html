@@ -669,7 +669,7 @@ if(LANG==='en'){
   .observe(document.body,{childList:true,subtree:true,characterData:true});
 }
 
-const APP_VER='40';
+const APP_VER='41';
 /* ====================== helpers ====================== */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -905,6 +905,7 @@ function render(more){
  if(shown<res.length)list.insertAdjacentHTML('beforeend',`<button id="more" class="more" type="button">Покажи още ${Math.min(PAGE,res.length-shown)} · остават ${num(res.length-shown)}</button>`);
  if(!res.length)list.innerHTML='<div class="empty">'+ILL_EMPTY+'<strong>Няма намерени обекти</strong><span>Опитай с номер, име или улица'+(opF!=='all'?', или избери „Всички“':'')+(activeFilters().length?', или махни някой филтър':'')+'.</span></div>';
 }
+let QM=null;
 function search(){
  const terms=norm(q.value.trim()).split(/\s+/).filter(Boolean);
  clr.hidden=!q.value;curTerms=terms;sel.clear();
@@ -921,11 +922,12 @@ function search(){
     else if(nml.includes(a)||nml.includes(b))s+=60;
    }return s;};
  }
+ QM=tt?(i=>tt.every(([a,b,,c])=>IDX[i].includes(a)||IDX[i].includes(b)||(c&&IDX[i].includes(c)))):null;
  if(opF!=='all'&&!OPS.includes(opF))opF='all';
  const o=origin();const cnt=new Map();res=[];let total=0;
  G.forEach((pts,g)=>{
   if(!projIn(pts))return;
-  const m=(tt?pts.filter(i=>tt.every(([a,b,,c])=>IDX[i].includes(a)||IDX[i].includes(b)||(c&&IDX[i].includes(c)))):pts).filter(passes);
+  const m=(tt?pts.filter(QM):pts).filter(i=>passes(i));
   if(!m.length)return;
   total++;const op=ownerOf(L[pts[0]]);cnt.set(op,(cnt.get(op)||0)+1);
   if(opF!=='all'&&op!==opF)return;
@@ -1337,19 +1339,19 @@ const regOf=i=>String(L[i].id).trim().slice(0,3).toUpperCase();
 const EMPTY='\u0000';
 function saveFlt(){try{localStorage.setItem('flt',JSON.stringify(FLT))}catch(e){}}
 const xv=(i,fid)=>String((L[i].x||{})[fid]??'').trim();
-function passes(i){
- if(FLT.reg&&FLT.reg.length&&!FLT.reg.includes(regOf(i)))return false;
- if(FLT.role&&FLT.role.length&&!FLT.role.includes(coloOf(L[i]).role))return false;
- if(FLT.place.length&&!FLT.place.includes(PLACE[i]||EMPTY))return false;
- if(FLT.obl.length&&!FLT.obl.includes(OBL[i]||EMPTY))return false;
- for(const [fid,c] of Object.entries(FLT.f)){const vs=gvals(i,fid);
+function passes(i,ex){
+ if(ex!=='reg'&&FLT.reg&&FLT.reg.length&&!FLT.reg.includes(regOf(i)))return false;
+ if(ex!=='role'&&FLT.role&&FLT.role.length&&!FLT.role.includes(coloOf(L[i]).role))return false;
+ if(ex!=='place'&&FLT.place.length&&!FLT.place.includes(PLACE[i]||EMPTY))return false;
+ if(ex!=='obl'&&FLT.obl.length&&!FLT.obl.includes(OBL[i]||EMPTY))return false;
+ for(const [fid,c] of Object.entries(FLT.f)){if(ex==='f:'+fid)continue;const vs=gvals(i,fid);
   if(c.mode==='filled'&&!vs.length)return false;if(c.mode==='empty'&&vs.length)return false;
   if(c.vals&&c.vals.length&&!c.vals.some(v=>v===EMPTY?!vs.length:vs.includes(v)))return false;}
  if(PROJ){const it=projItem(L[i]);if(!it||it.del)return false;
-  if(FLT.stage&&FLT.stage.length&&!FLT.stage.includes(stageOf(it)||EMPTY))return false;
-  for(const [cid,c] of Object.entries(FLT.pf||{})){const v=String((it.x||{})[cid]??'').trim();
+  if(ex!=='stage'&&FLT.stage&&FLT.stage.length&&!FLT.stage.includes(stageOf(it)||EMPTY))return false;
+  for(const [cid,c] of Object.entries(FLT.pf||{})){if(ex==='pf:'+cid)continue;const v=String((it.x||{})[cid]??'').trim();
    if(c.mode==='filled'&&!v)return false;if(c.mode==='empty'&&v)return false;if(c.vals&&c.vals.length&&!c.vals.includes(v||EMPTY))return false;}}
- if(FLT.dist&&me&&km(me,L[i])>FLT.dist)return false;
+ if(ex!=='dist'&&FLT.dist&&me&&km(me,L[i])>FLT.dist)return false;
  return true;}
 function activeFilters(){const a=[];const D=liveDefs();
  if(FLT.dist)a.push(['dist',`До ${FLT.dist} км от мен`]);
@@ -1371,9 +1373,14 @@ function renderPills(){const a=activeFilters(),box=$('#fPills'),b=$('#fBadge');
 $('#fPills').addEventListener('click',e=>{const p=e.target.closest('[data-fk]');if(!p)return;
  if(p.dataset.fk==='*'){FLT={dist:0,reg:[],role:[],place:[],obl:[],f:{},stage:[],pf:{}};saveFlt();}else clearFilter(p.dataset.fk);search();});
 // how many sites have each value (a site counts once even with several options)
-function facet(get,site){const c=new Map();G.forEach(pts=>{if(!projIn(pts))return;const s=new Set(pts.map(i=>get(i)||EMPTY));if(site&&s.size>1)s.delete(EMPTY);s.forEach(v=>c.set(v,(c.get(v)||0)+1));});
+function facet(get,site,ex){const c=new Map();G.forEach(pts=>{if(!projIn(pts))return;
+  if(ex!==undefined){if(opF!=='all'&&ownerOf(L[pts[0]])!==opF)return;pts=pts.filter(i=>(!QM||QM(i))&&passes(i,ex));if(!pts.length)return;}
+  const s=new Set(pts.map(i=>get(i)||EMPTY));if(site&&s.size>1)s.delete(EMPTY);s.forEach(v=>c.set(v,(c.get(v)||0)+1));});
  return [...c.entries()].sort((a,b)=>(a[0]===EMPTY)-(b[0]===EMPTY)||b[1]-a[1]||String(a[0]).localeCompare(String(b[0]),'bg'));}
+// the values of a filter with counts from the sites left by everything else (like Excel); unused values hide
+const casc=(all,get,key,site)=>{const m=new Map(facet(get,site,key));return all.map(([v])=>[v,m.get(v)||0]);};
 function vlist(key,entries,selected,emptyLabel){
+ entries=entries.filter(([v,n])=>n||selected.includes(v));
  return `${entries.length>10?`<input class="inp" type="search" data-vf="${esc(key)}" placeholder="Търси в списъка…" autocomplete="off">`:''}
  <div class="vlist" data-vl="${esc(key)}">${entries.map(([v,n])=>`<label data-lbl="${esc(norm(v===EMPTY?emptyLabel:v)+' '+tl(norm(v===EMPTY?'':v)))}"><input type="checkbox" data-k="${esc(key)}" value="${esc(v)}" ${selected.includes(v)?'checked':''}><span class="v${v===EMPTY?' em':''}">${esc(v===EMPTY?emptyLabel:v)}</span><span class="cnt">${num(n)}</span></label>`).join('')}</div>`;}
 $('#fBtn').onclick=openFilters;
@@ -1384,31 +1391,32 @@ function openFilters(){
   <div class="seg" data-seg="dist">${[0,1,5,10,25,50].map(d=>`<button type="button" data-v="${d}" aria-pressed="${FLT.dist===d}">${d?'до '+d+' км':'Без ограничение'}</button>`).join('')}</div>
   ${FLT.dist&&!me?'<p class="sub">Търся местоположението…</p>':''}</div>`;
  if(PROJ){const sf=facet(i=>stageOf(projItem(L[i])));
-  if(sf.length)h+=`<div class="fsec"><h3>${T('Етап','Stage')} <small>${esc(PROJ.name)}</small>${(FLT.stage||[]).length?'<button type="button" data-clr="stage">Махни</button>':''}</h3>${vlist('stage',sf.sort((a,b)=>(PROJ.stages.indexOf(a[0])+1||99)-(PROJ.stages.indexOf(b[0])+1||99)),FLT.stage||[],T('без етап','no stage'))}</div>`;
+  if(sf.length)h+=`<div class="fsec"><h3>${T('Етап','Stage')} <small>${esc(PROJ.name)}</small>${(FLT.stage||[]).length?'<button type="button" data-clr="stage">Махни</button>':''}</h3>${vlist('stage',casc(sf,i=>stageOf(projItem(L[i])),'stage').sort((a,b)=>(PROJ.stages.indexOf(a[0])+1||99)-(PROJ.stages.indexOf(b[0])+1||99)),FLT.stage||[],T('без етап','no stage'))}</div>`;
   for(const col of projCols()){const f=facet(i=>String((projItem(L[i])?.x||{})[col.id]??'').trim()),filled=f.filter(([v])=>v!==EMPTY);if(!filled.length)continue;const c=(FLT.pf||{})[col.id]||{};
    const clr=(FLT.pf||{})[col.id]?`<button type="button" data-clr="pf:${esc(col.id)}">Махни</button>`:'';
-   if(filled.length<=25)h+=`<div class="fsec"><h3>${esc(col.name)} <small>${esc(PROJ.name)}</small>${clr}</h3>${vlist('pf:'+col.id,f,c.vals||[],T('празно','empty'))}</div>`;
+   if(filled.length<=25)h+=`<div class="fsec"><h3>${esc(col.name)} <small>${esc(PROJ.name)}</small>${clr}</h3>${vlist('pf:'+col.id,casc(f,i=>String((projItem(L[i])?.x||{})[col.id]??'').trim(),'pf:'+col.id),c.vals||[],T('празно','empty'))}</div>`;
    else h+=`<div class="fsec"><h3>${esc(col.name)} <small>${esc(PROJ.name)}</small>${clr}</h3><div class="seg" data-seg="pf:${esc(col.id)}">${[['',T('Всички','All')],['filled',T('Попълнено','Filled in')],['empty',T('Празно','Empty')]].map(([m,l])=>`<button type="button" data-v="${m}" aria-pressed="${(c.mode||'')===m}">${l}</button>`).join('')}</div></div>`;}}
- const rl=facet(i=>coloOf(L[i]).role);
- if(rl.length>1||(rl[0]&&rl[0][0]!=='solo'))h+=`<div class="fsec"><h3>Колокация${FLT.role.length?'<button type="button" data-clr="role">Махни</button>':''}</h3><div class="vlist" data-vl="role">${['host','guest','colo','solo'].map(k=>[k,(rl.find(x=>x[0]===k)||[,0])[1]]).filter(([k,n])=>n).map(([k,n])=>`<label><input type="checkbox" data-k="role" value="${k}" ${FLT.role.includes(k)?'checked':''}><span class="v"><span class="rdot id role-${k}"></span> ${esc(roleName(k))}</span><span class="cnt">${num(n)}</span></label>`).join('')}</div></div>`;
- if(rg.length>1)h+=`<div class="fsec"><h3>Район <small>първите 3 букви на Site ID</small>${FLT.reg.length?'<button type="button" data-clr="reg">Махни</button>':''}</h3>${vlist('reg',rg,FLT.reg,'')}</div>`;
- if(pl.filter(([v])=>v!==EMPTY).length>1)h+=`<div class="fsec"><h3>Населено място <small>от адреса</small>${FLT.place.length?'<button type="button" data-clr="place">Махни</button>':''}</h3>${vlist('place',pl,FLT.place,'няма в адреса')}</div>`;
- if(ob.filter(([v])=>v!==EMPTY).length>1)h+=`<div class="fsec"><h3>Област <small>от адреса</small>${FLT.obl.length?'<button type="button" data-clr="obl">Махни</button>':''}</h3>${vlist('obl',ob,FLT.obl,'няма в адреса')}</div>`;
+ const rl=facet(i=>coloOf(L[i]).role),rlc=facet(i=>coloOf(L[i]).role,0,'role');
+ if(rl.length>1||(rl[0]&&rl[0][0]!=='solo'))h+=`<div class="fsec"><h3>Колокация${FLT.role.length?'<button type="button" data-clr="role">Махни</button>':''}</h3><div class="vlist" data-vl="role">${['host','guest','colo','solo'].map(k=>[k,(rlc.find(x=>x[0]===k)||[,0])[1]]).filter(([k,n])=>n||FLT.role.includes(k)).map(([k,n])=>`<label><input type="checkbox" data-k="role" value="${k}" ${FLT.role.includes(k)?'checked':''}><span class="v"><span class="rdot id role-${k}"></span> ${esc(roleName(k))}</span><span class="cnt">${num(n)}</span></label>`).join('')}</div></div>`;
+ if(rg.length>1)h+=`<div class="fsec"><h3>Район <small>първите 3 букви на Site ID</small>${FLT.reg.length?'<button type="button" data-clr="reg">Махни</button>':''}</h3>${vlist('reg',casc(rg,i=>regOf(i),'reg'),FLT.reg,'')}</div>`;
+ if(pl.filter(([v])=>v!==EMPTY).length>1)h+=`<div class="fsec"><h3>Населено място <small>от адреса</small>${FLT.place.length?'<button type="button" data-clr="place">Махни</button>':''}</h3>${vlist('place',casc(pl,i=>PLACE[i],'place'),FLT.place,'няма в адреса')}</div>`;
+ if(ob.filter(([v])=>v!==EMPTY).length>1)h+=`<div class="fsec"><h3>Област <small>от адреса</small>${FLT.obl.length?'<button type="button" data-clr="obl">Махни</button>':''}</h3>${vlist('obl',casc(ob,i=>OBL[i],'obl'),FLT.obl,'няма в адреса')}</div>`;
  for(const d of D){const f=facet(i=>xv(i,d.id),1),filled=f.filter(([v])=>v!==EMPTY);const c=FLT.f[d.id]||{};
   if(!filled.length)continue;
   const clr=FLT.f[d.id]?`<button type="button" data-clr="f:${esc(d.id)}">Махни</button>`:'';
-  if((filled.length<=25||(RX_LISTF.test(d.name.trim())&&filled.length<=300))&&d.type!=='longtext')h+=`<div class="fsec"><h3>${esc(d.name)}${clr}</h3>${vlist('f:'+d.id,f,c.vals||[],'празно')}</div>`;
-  else{const e=(f.find(([v])=>v===EMPTY)||[,0])[1],filledN=G.filter(projIn).length-e;
+  if((filled.length<=25||(RX_LISTF.test(d.name.trim())&&filled.length<=300))&&d.type!=='longtext')h+=`<div class="fsec"><h3>${esc(d.name)}${clr}</h3>${vlist('f:'+d.id,casc(f,i=>xv(i,d.id),'f:'+d.id,1),c.vals||[],'празно')}</div>`;
+  else{const fc=new Map(facet(i=>xv(i,d.id)?'1':'',1,'f:'+d.id)),e=fc.get(EMPTY)||0,filledN=fc.get('1')||0;
    h+=`<div class="fsec"><h3>${esc(d.name)} <small>${num(filled.length)} различни стойности</small>${clr}</h3><div class="seg" data-seg="f:${esc(d.id)}">
    ${[['','Всички'],['filled',`Попълнено (${num(filledN)})`],['empty',`Празно (${num(e)})`]].map(([m,l])=>`<button type="button" data-v="${m}" aria-pressed="${(c.mode||'')===m}">${l}</button>`).join('')}</div></div>`;}}
  if(!D.length||!D.some(d=>facet(i=>xv(i,d.id)).some(([v])=>v!==EMPTY)))h+=`<p class="sub">Добави колони във файла (например „Достъп“, „Тип“, „Лице за контакт“) и импортирай пак. Всяка колона става филтър тук.</p>`;
  h+=`<div class="fsticky"><button class="btn sec" type="button" id="fClear">Изчисти</button><button class="btn" type="button" id="fShow"></button></div>`;
  const p=sheet('Филтри',h);
  const upd=()=>{search();p.querySelector('#fShow').textContent=`Покажи ${num(res.length)} обекта`;};upd();
+ const redraw=()=>{const y=p.scrollTop;openFilters();sh.firstElementChild.scrollTop=y;};
  p.addEventListener('change',e=>{const cb=e.target.closest('input[type=checkbox][data-k]');if(!cb)return;
   const k=cb.dataset.k,vals=[...p.querySelectorAll(`input[data-k="${CSS.escape(k)}"]:checked`)].map(x=>x.value);
   if(k==='stage')FLT.stage=vals;else if(k.startsWith('pf:')){FLT.pf=FLT.pf||{};const cid=k.slice(3);if(vals.length)FLT.pf[cid]={vals};else delete FLT.pf[cid];}else if(k==='role')FLT.role=vals;else if(k==='reg')FLT.reg=vals;else if(k==='place')FLT.place=vals;else if(k==='obl')FLT.obl=vals;else{const fid=k.slice(2);if(vals.length)FLT.f[fid]={vals};else delete FLT.f[fid];}
-  saveFlt();upd();});
+  saveFlt();redraw();});
  p.addEventListener('input',e=>{const s=e.target.closest('[data-vf]');if(!s)return;const qq=norm(s.value.trim()),ql=tl(qq);
   p.querySelectorAll(`[data-vl="${CSS.escape(s.dataset.vf)}"] label`).forEach(l=>{l.hidden=!!qq&&!l.dataset.lbl.includes(qq)&&!l.dataset.lbl.includes(ql);});});
  p.addEventListener('click',e=>{
@@ -1417,7 +1425,7 @@ function openFilters(){
    if(k==='dist'){FLT.dist=+v;if(FLT.dist&&!(near&&near.type==='me'))startMe(true);}
    else if(k.startsWith('pf:')){FLT.pf=FLT.pf||{};const cid=k.slice(3);if(v)FLT.pf[cid]={mode:v};else delete FLT.pf[cid];}
    else{const fid=k.slice(2);if(v)FLT.f[fid]={mode:v};else delete FLT.f[fid];}
-   sb.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===sb));saveFlt();upd();return;}
+   saveFlt();redraw();return;}
   const cl=e.target.closest('[data-clr]');if(cl){clearFilter(cl.dataset.clr);openFilters();return;}
   if(e.target.closest('#fClear')){FLT={dist:0,reg:[],role:[],place:[],obl:[],f:{},stage:[],pf:{}};saveFlt();openFilters();return;}
   if(e.target.closest('#fShow')){closeSheet();window.scrollTo(0,0);}
