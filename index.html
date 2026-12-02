@@ -670,7 +670,7 @@ if(LANG==='en'){
   .observe(document.body,{childList:true,subtree:true,characterData:true});
 }
 
-const APP_VER='43';
+const APP_VER='44';
 /* ====================== helpers ====================== */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -795,7 +795,7 @@ function card(k){
   `<div class="hd"><span class="nm">${hl(r.name||'')}${lock}${stype?`<span class="stype">${hl(stype)}</span>`:''}</span></div>`+
   `<button class="more-btn" type="button" data-act="${esc(r.k)}" aria-label="Действия">${IC.dots}</button></div>`;
  const pit0=projItem(r),pit=pit0&&!pit0.del&&(PROJ.stageCol||PROJ.cols.length)?pit0:null,pst=stageOf(pit);
- if(r.own||o||pit)h+=`<div class="ownrow">${pit?`<button type="button" class="stg" data-pedit="${esc(pid(r.id))}" style="--sc:${stageColor(pst)}" title="${T('Промени','Edit')}">${esc(pst||(PROJ.stageCol?T('без етап','no stage'):T('Детайли','Details')))}</button>`:''}${r.own?`<span class="own ${OPCLS.get(ownerOf(r))||'p5'}">${hl(r.own)}</span>`:''}`+(o?(isOrigin?`<span class="dist origin">${T('избран','selected')}</span>`:`<span class="dist">${near.type==='me'?`<svg class="dirx" width="11" height="11" viewBox="0 0 24 24" style="transform:rotate(${Math.round(brg(o,r))}deg)" aria-hidden="true"><path d="M12 2l7 19-7-4-7 4z" fill="currentColor"/></svg>`:''}${fmtKm(km(o,r))}${near.type==='me'?' '+dir(o,r):''}</span>`):'')+`</div>`;
+ if(r.own||o||pit)h+=`<div class="ownrow">${pit?`<button type="button" class="stg" data-pedit="${esc(pid(r.id))}" style="--sc:${stageColor(pst)}" title="${T('Промени','Edit')}">${esc(pst||(PROJ.stageCol?T('без етап','no stage'):'✎ '+esc(PROJ.name)))}</button>`:''}${r.own?`<span class="own ${OPCLS.get(ownerOf(r))||'p5'}">${hl(r.own)}</span>`:''}`+(o?(isOrigin?`<span class="dist origin">${T('избран','selected')}</span>`:`<span class="dist">${near.type==='me'?`<svg class="dirx" width="11" height="11" viewBox="0 0 24 24" style="transform:rotate(${Math.round(brg(o,r))}deg)" aria-hidden="true"><path d="M12 2l7 19-7-4-7 4z" fill="currentColor"/></svg>`:''}${fmtKm(km(o,r))}${near.type==='me'?' '+dir(o,r):''}</span>`):'')+`</div>`;
  if(co.role!=='solo')h+=`<div class="row2 colo" data-raw title="${esc(roleName(co.role))}">${IC_COLO}<span>${co.host?`<i class="${co.role==='host'?'me':''}">${hl(co.host)}</i>`:''}${co.guests.length?`${co.host?' / ':''}${co.guests.map(v=>`<i class="${co.role==='guest'&&sameId(v)?'me':''}">${hl(v)}</i>`).join(', ')}`:''}</span></div>`;
  // info rows, each with its own icon
  h+=`<div class="rows">`;
@@ -812,8 +812,8 @@ function card(k){
    return `<span class="tag${w?' warn':''}" title="${esc(d.name)}">${w?IC.key:''}${hl(d.type==='yesno'?d.name+': '+xs[d.id]:xs[d.id])}</span>`;}).join('')}</div>`;
  const det=LD.filter(d=>!d.badge&&has(d)&&!coloIds.has(d.id));
  if(pit){const pc=projCols().filter(c=>String((pit.x||{})[c.id]??'').trim());
-  if(pc.length)h+=`<details class="det pdet"><summary>${esc(PROJ.name)} · ${pc.length}</summary><dl>${pc.map(c=>`<dt>${esc(c.name)}</dt><dd>${linkPhones(String(pit.x[c.id]))}</dd>`).join('')}</dl></details>`;}
- if(det.length)h+=`<details class="det"><summary>Детайли · ${det.length}</summary><dl>${det.map(d=>`<dt>${esc(d.name)}</dt><dd>${fmtVal(d,xs[d.id])}</dd>`).join('')}</dl></details>`;
+  if(pc.length)h+=`<details class="det pdet"><summary>${T('Колони на ','Columns of ')}${esc(PROJ.name)} · ${pc.length}</summary><dl>${pc.map(c=>`<dt>${esc(c.name)}</dt><dd>${linkPhones(String(pit.x[c.id]))}</dd>`).join('')}</dl></details>`;}
+ if(det.length)h+=`<details class="det"><summary>${T('Детайли от базата','Database details')} · ${det.length}</summary><dl>${det.map(d=>`<dt>${esc(d.name)}</dt><dd>${fmtVal(d,xs[d.id])}</dd>`).join('')}</dl></details>`;
  // coordinates with copy, nearby link
  h+=`<div class="meta"><span class="co">${ll}</span>`+
    (isOrigin?'':`<button class="nb" type="button" data-near="${esc(r.k)}">${IC.near}Наблизо</button>`)+`</div>`;
