@@ -87,7 +87,7 @@ header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var
 #clr{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;border-radius:9px;background:transparent;color:var(--muted);cursor:pointer;display:grid;place-items:center}
 #meBtn{width:46px;height:46px;border-radius:12px}
 
-.chips{display:flex;gap:6px;margin-top:10px;overflow-x:auto;scrollbar-width:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;display:inline-flex;align-items:center;gap:6px;font:600 13px/1 var(--sans);padding:8px 12px;border-radius:20px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer}
 .chip span{font:500 11.5px/1 var(--mono);opacity:.75}
@@ -112,7 +112,8 @@ header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var
 .pbar{display:flex;height:8px;border-radius:5px;overflow:hidden;background:var(--line);gap:2px}
 .pbar.sm{height:5px;margin-top:6px;max-width:220px}
 .pbar span{min-width:4px}
-.pchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.projbar{min-width:0}
+.pchips{display:flex;flex-wrap:wrap;gap:6px}
 .pchips::-webkit-scrollbar{display:none}
 .pchip{flex:none;display:inline-flex;align-items:center;gap:6px;font:600 12.5px/1 var(--sans);padding:7px 10px;border-radius:20px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
 .pchip i{width:9px;height:9px;border-radius:3px;flex:none}
@@ -669,7 +670,7 @@ if(LANG==='en'){
   .observe(document.body,{childList:true,subtree:true,characterData:true});
 }
 
-const APP_VER='41';
+const APP_VER='42';
 /* ====================== helpers ====================== */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1128,7 +1129,7 @@ $('#rbOpen').onclick=openRoute;
    A project is a list of Site IDs plus its own columns (stage, dates, notes...). Coordinates, address,
    access, contacts come from the main database. Projects travel in packages like the sites. */
 let PROJECTS=[],PROJ=null;
-const STAGE_COLORS=['#1a73e8','#c26a00','#1e8e3e','#8e44ad','#0a8f8f','#c2185b','#6d4c41','#b3261e','#5f6b7a','#2e7d32'];
+const STAGE_COLORS=['#1a73e8','#c26a00','#1e8e3e','#8e44ad','#0a8f8f','#c2185b','#6d4c41','#b3261e','#5f6b7a','#2e7d32','#e65100','#3949ab','#827717','#00838f','#ad1457','#4e342e'];
 const liveProjects=()=>PROJECTS.filter(p=>!p.del);
 const pid=s=>String(s??'').trim().toUpperCase();
 const projItem=r=>PROJ?PROJ.items[pid(r.id)]:null;
