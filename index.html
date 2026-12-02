@@ -670,7 +670,7 @@ if(LANG==='en'){
   .observe(document.body,{childList:true,subtree:true,characterData:true});
 }
 
-const APP_VER='42';
+const APP_VER='43';
 /* ====================== helpers ====================== */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -794,8 +794,8 @@ function card(k){
   `<span class="id role-${co.role}"${co.role!=='solo'?` title="${esc(roleName(co.role))}"`:''}>${oa?`<span class="onair" title="On Air: ${esc(oa)}" role="img" aria-label="On Air"></span>`:''}${esc(r.id)}</span>`+
   `<div class="hd"><span class="nm">${hl(r.name||'')}${lock}${stype?`<span class="stype">${hl(stype)}</span>`:''}</span></div>`+
   `<button class="more-btn" type="button" data-act="${esc(r.k)}" aria-label="Действия">${IC.dots}</button></div>`;
- const pit=projItem(r),pst=stageOf(pit);
- if(r.own||o||pit)h+=`<div class="ownrow">${pit?`<button type="button" class="stg" data-pedit="${esc(pid(r.id))}" style="--sc:${stageColor(pst)}" title="${T('Промени','Edit')}">${esc(pst||T('без етап','no stage'))}</button>`:''}${r.own?`<span class="own ${OPCLS.get(ownerOf(r))||'p5'}">${hl(r.own)}</span>`:''}`+(o?(isOrigin?`<span class="dist origin">${T('избран','selected')}</span>`:`<span class="dist">${near.type==='me'?`<svg class="dirx" width="11" height="11" viewBox="0 0 24 24" style="transform:rotate(${Math.round(brg(o,r))}deg)" aria-hidden="true"><path d="M12 2l7 19-7-4-7 4z" fill="currentColor"/></svg>`:''}${fmtKm(km(o,r))}${near.type==='me'?' '+dir(o,r):''}</span>`):'')+`</div>`;
+ const pit0=projItem(r),pit=pit0&&!pit0.del&&(PROJ.stageCol||PROJ.cols.length)?pit0:null,pst=stageOf(pit);
+ if(r.own||o||pit)h+=`<div class="ownrow">${pit?`<button type="button" class="stg" data-pedit="${esc(pid(r.id))}" style="--sc:${stageColor(pst)}" title="${T('Промени','Edit')}">${esc(pst||(PROJ.stageCol?T('без етап','no stage'):T('Детайли','Details')))}</button>`:''}${r.own?`<span class="own ${OPCLS.get(ownerOf(r))||'p5'}">${hl(r.own)}</span>`:''}`+(o?(isOrigin?`<span class="dist origin">${T('избран','selected')}</span>`:`<span class="dist">${near.type==='me'?`<svg class="dirx" width="11" height="11" viewBox="0 0 24 24" style="transform:rotate(${Math.round(brg(o,r))}deg)" aria-hidden="true"><path d="M12 2l7 19-7-4-7 4z" fill="currentColor"/></svg>`:''}${fmtKm(km(o,r))}${near.type==='me'?' '+dir(o,r):''}</span>`):'')+`</div>`;
  if(co.role!=='solo')h+=`<div class="row2 colo" data-raw title="${esc(roleName(co.role))}">${IC_COLO}<span>${co.host?`<i class="${co.role==='host'?'me':''}">${hl(co.host)}</i>`:''}${co.guests.length?`${co.host?' / ':''}${co.guests.map(v=>`<i class="${co.role==='guest'&&sameId(v)?'me':''}">${hl(v)}</i>`).join(', ')}`:''}</span></div>`;
  // info rows, each with its own icon
  h+=`<div class="rows">`;
@@ -904,7 +904,8 @@ function render(more){
  const old=$('#more');if(old)old.remove();
  list.insertAdjacentHTML('beforeend',h);shown=end;
  if(shown<res.length)list.insertAdjacentHTML('beforeend',`<button id="more" class="more" type="button">Покажи още ${Math.min(PAGE,res.length-shown)} · остават ${num(res.length-shown)}</button>`);
- if(!res.length)list.innerHTML='<div class="empty">'+ILL_EMPTY+'<strong>Няма намерени обекти</strong><span>Опитай с номер, име или улица'+(opF!=='all'?', или избери „Всички“':'')+(activeFilters().length?', или махни някой филтър':'')+'.</span></div>';
+ if(!res.length&&PROJ&&!q.value.trim()&&!activeFilters().length&&!Object.values(PROJ.items).some(x=>!x.del)){list.innerHTML='<div class="empty">'+ILL_EMPTY+'<strong>'+T('Списъкът е празен','The list is empty')+'</strong><span>'+T('Отвори „Всички обекти“ от заглавието горе и добавяй с „⋯“ → „Добави към списък“.','Open “All sites” from the title above and add with “⋯” → “Add to list”.')+'</span></div>';}
+ else if(!res.length)list.innerHTML='<div class="empty">'+ILL_EMPTY+'<strong>Няма намерени обекти</strong><span>Опитай с номер, име или улица'+(opF!=='all'?', или избери „Всички“':'')+(activeFilters().length?', или махни някой филтър':'')+'.</span></div>';
 }
 let QM=null;
 function search(){
@@ -1153,8 +1154,10 @@ function projCounts(p){const inBase=new Set(G.map(g=>pid(L[g[0]].id)));let n=0,m
  for(const [id,it] of Object.entries(p.items)){if(it.del)continue;if(!inBase.has(id)){miss++;continue;}n++;const s=stageOf(it);cnt.set(s,(cnt.get(s)||0)+1);}
  PROJ=prev;return {n,miss,cnt};}
 function renderProjBar(){
- const b=$('#projBar');if(!PROJ){b.hidden=true;return;}b.hidden=false;
+ const b=$('#projBar');if(!PROJ){b.hidden=true;return;}
  const {n,miss,cnt}=projCounts(PROJ);
+ if(!PROJ.stageCol){b.hidden=!miss;b.innerHTML=miss?`<div class="pchips"><button type="button" class="pchip miss" data-pmiss>${T('не са в базата','not in database')} <span>${num(miss)}</span></button></div>`:'';return;}
+ b.hidden=false;
  const order=[...PROJ.stages.filter(s=>cnt.has(s)),...[...cnt.keys()].filter(s=>s&&!PROJ.stages.includes(s)),...(cnt.has('')?['']:[])];
  const sel=FLT.stage||[];
  b.innerHTML=`<div class="pbar" aria-hidden="true">${order.map(s=>`<span style="flex:${cnt.get(s)};background:${stageColor(s)}"></span>`).join('')}</div>
@@ -1172,35 +1175,60 @@ $('#projBtn').onclick=()=>openProjects();
 function openProjects(){
  const ps=liveProjects();
  const row=p=>{const {n,miss,cnt}=projCounts(p);const order=[...p.stages.filter(s=>cnt.has(s)),...(cnt.has('')?['']:[])];
-  const prev=PROJ;PROJ=p;const bar=`<span class="pbar sm">${order.map(s=>`<span style="flex:${cnt.get(s)};background:${stageColor(s)}"></span>`).join('')}</span>`;PROJ=prev;
+  const prev=PROJ;PROJ=p;const bar=!p.stageCol?'':`<span class="pbar sm">${order.map(s=>`<span style="flex:${cnt.get(s)};background:${stageColor(s)}"></span>`).join('')}</span>`;PROJ=prev;
   return `<div class="prow${PROJ&&PROJ.id===p.id?' cur':''}"><button type="button" class="row" data-open="${esc(p.id)}">${IC_LAYERS}<span>${esc(p.name)}<small>${num(n)} ${T('обекта','sites')}${miss?` · ${num(miss)} ${T('не са в базата','not in database')}`:''}</small>${bar}</span></button><button type="button" class="mini" data-pm="${esc(p.id)}" aria-label="${T('Действия','Actions')}">${IC.dots}</button></div>`;};
  const p=sheet(T('Списъци','Lists'),`
  <div class="group"><button type="button" class="row${PROJ?'':' cur'}" data-open="">${IC.table}<span>${T('Всички обекти','All sites')}<small>${num(G.length)} ${T('обекта – общата база','sites – the main database')}</small></span></button></div>
- <div class="gl">${T('Проекти','Projects')}</div>
- ${ps.length?`<div class="group">${ps.map(row).join('')}</div>`:`<p class="sub">${T('Още няма проекти. Проектът е Excel със Site ID и твои колони, например Етап, Дата, Бележка. Координатите и всичко останало идват от общата база.','No projects yet. A project is an Excel file with Site ID and your own columns, e.g. Stage, Date, Note. Coordinates and everything else come from the main database.')}</p>`}
- <button class="btn sec" type="button" id="pNew">${IC.plus}${T('Нов проект от Excel','New project from Excel')}</button>`);
+ <div class="gl">${T('Списъци и проекти','Lists and projects')}</div>
+ ${ps.length?`<div class="group">${ps.map(row).join('')}</div>`:`<p class="sub">${T('Още няма списъци. Празен списък пълниш от „⋯“ на обекта → „Добави към списък“. Проектът е Excel със Site ID и твои колони, например Етап, Дата, Бележка. Координатите и всичко останало идват от общата база.','No lists yet. Fill an empty list from a site’s “⋯” → “Add to list”. A project is an Excel file with Site ID and your own columns, e.g. Stage, Date, Note. Coordinates and everything else come from the main database.')}</p>`}
+ <div id="pEmptyBox"></div>
+ <div class="actions"><button class="btn sec" type="button" id="pEmpty">${IC.plus}${T('Нов празен списък','New empty list')}</button><button class="btn sec" type="button" id="pNew">${IC.table}${T('Нов проект от Excel','New project from Excel')}</button></div>`);
  p.addEventListener('click',e=>{
   const o=e.target.closest('[data-open]');if(o){closeSheet();setProject(o.dataset.open||null);return;}
   const m=e.target.closest('[data-pm]');if(m){openProjActions(m.dataset.pm);return;}
+  if(e.target.closest('#pEmpty')){newListForm(p.querySelector('#pEmptyBox'),pr=>{closeSheet();setProject(pr.id);toast(T('Списъкът е създаден. Добавяй обекти от „⋯“ → „Добави към списък“.','List created. Add sites from “⋯” → “Add to list”.'));});return;}
   if(e.target.closest('#pNew')){PIMP={mode:'new'};closeSheet();$('#fileProj').value='';$('#fileProj').click();}
  });
 }
 function openProjActions(id){
  const pr=PROJECTS.find(p=>p.id===id);if(!pr)return;
  const p=sheet(pr.name,`<div class="group">
-  <button class="row" type="button" data-a="up">${IC.table}<span>${T('Обнови от Excel','Update from Excel')}<small>${T('Нови обекти и промени в колоните на проекта','New sites and changes to the project columns')}</small></span></button>
+  <button class="row" type="button" data-a="up">${IC.table}<span>${T('Обнови от Excel','Update from Excel')}<small>${T('Нови обекти, колони и етапи от файла','New sites, columns and stages from the file')}</small></span></button>
   <button class="row" type="button" data-a="ren">${IC.edit}<span>${T('Преименувай','Rename')}</span></button>
-  <button class="row" type="button" data-a="share">${IC.share}<span>${T('Сподели само този проект','Share only this project')}<small>${T('Заключен пакет с проекта и обектите му','Locked package with the project and its sites')}</small></span></button>
-  <button class="row danger" type="button" data-a="del">${IC.trash}<span>${T('Изтрий проекта','Delete project')}<small>${T('Обектите в общата база остават','Sites in the main database stay')}</small></span></button></div>
+  <button class="row" type="button" data-a="share">${IC.share}<span>${T('Сподели само този списък','Share only this list')}<small>${T('Заключен пакет с проекта и обектите му','Locked package with the project and its sites')}</small></span></button>
+  <button class="row danger" type="button" data-a="del">${IC.trash}<span>${T('Изтрий списъка','Delete list')}<small>${T('Обектите в общата база остават','Sites in the main database stay')}</small></span></button></div>
   <div id="paX"></div>`);
  p.addEventListener('click',async e=>{const a=e.target.closest('[data-a]');if(!a)return;
   if(a.dataset.a==='up'){PIMP={mode:'update',proj:pr};closeSheet();$('#fileProj').value='';$('#fileProj').click();}
-  else if(a.dataset.a==='ren'){p.querySelector('#paX').innerHTML=`<label class="f">${T('Име на проекта','Project name')}<input class="inp" id="pRen" value="${esc(pr.name)}"></label><button class="btn" type="button" id="pRenGo">${T('Запази','Save')}</button>`;
+  else if(a.dataset.a==='ren'){p.querySelector('#paX').innerHTML=`<label class="f">${T('Име','Name')}<input class="inp" id="pRen" value="${esc(pr.name)}"></label><button class="btn" type="button" id="pRenGo">${T('Запази','Save')}</button>`;
    p.querySelector('#pRenGo').onclick=async()=>{const v=p.querySelector('#pRen').value.trim();if(!v)return;pr.name=v;pr.u=now();pr.by=META.author;await persistProjects();renderProjHead();closeSheet();toast(T('Запазено','Saved'));};}
   else if(a.dataset.a==='share'){openExport(pr.id);}
   else if(a.dataset.a==='del'){if(!a.dataset.sure){a.dataset.sure=1;a.querySelector('span').firstChild.textContent=T('Натисни пак за изтриване','Tap again to delete');return;}
-   pr.del=1;pr.u=now();pr.by=META.author;await persistProjects();if(PROJ&&PROJ.id===pr.id)setProject(null);closeSheet();toast(T('Проектът е изтрит','Project deleted'));}
+   pr.del=1;pr.u=now();pr.by=META.author;await persistProjects();if(PROJ&&PROJ.id===pr.id)setProject(null);closeSheet();toast(T('Списъкът е изтрит','List deleted'));}
  });
+}
+// a small form that creates an empty list (no Excel); done(list) is called after saving
+function newListForm(box,done){
+ box.innerHTML=`<label class="f">${T('Име на списъка','List name')}<input class="inp" id="nlName" placeholder="${T('напр. Оглед тази седмица','e.g. Survey this week')}"></label><button class="btn" type="button" id="nlGo">${T('Създай','Create')}</button>`;
+ const i=box.querySelector('#nlName');i.focus();
+ const go=async()=>{const v=i.value.trim();if(!v){i.focus();return;}const t=now();
+  const pr={id:'p'+t.toString(36)+Math.random().toString(36).slice(2,5),name:v,stageCol:null,cols:[],stages:[],items:{},u:t,by:META.author,del:0};
+  PROJECTS.push(pr);await persistProjects();done(pr);};
+ box.querySelector('#nlGo').onclick=go;i.onkeydown=e=>{if(e.key==='Enter')go();};
+}
+// tick the lists a site belongs to (from the site's ⋯ menu)
+function openAddToList(r){
+ const idU=pid(r.id);
+ const draw=()=>{const ps=liveProjects();
+  const p=sheet(`${r.id} ${r.name||''}`,`<p class="sub">${T('Отметни списъците, в които да е обектът.','Tick the lists this site should be in.')}</p>
+  ${ps.length?`<div class="vlist">${ps.map(pr=>{const it=pr.items[idU];return `<label><input type="checkbox" data-l="${esc(pr.id)}" ${it&&!it.del?'checked':''}><span class="v">${esc(pr.name)}</span><span class="cnt">${num(Object.values(pr.items).filter(x=>!x.del).length)}</span></label>`;}).join('')}</div>`:`<p class="sub">${T('Още няма списъци.','No lists yet.')}</p>`}
+  <div id="alBox"></div>
+  <div class="actions"><button class="btn sec" type="button" id="alNew">${IC.plus}${T('Нов списък','New list')}</button><button class="btn" type="button" data-close>${T('Готово','Done')}</button></div>`);
+  p.addEventListener('change',async e=>{const c=e.target.closest('[data-l]');if(!c)return;const pr=PROJECTS.find(x=>x.id===c.dataset.l);if(!pr)return;
+   const it=pr.items[idU],t=now();pr.items[idU]={x:(it&&it.x)||{},u:t,by:META.author,del:c.checked?0:1};await persistProjects();
+   c.closest('label').querySelector('.cnt').textContent=num(Object.values(pr.items).filter(x=>!x.del).length);search();});
+  p.querySelector('#alNew').onclick=()=>newListForm(p.querySelector('#alBox'),async pr=>{pr.items[idU]={x:{},u:now(),by:META.author,del:0};await persistProjects();search();draw();});
+ };draw();
 }
 // quick edit of the project columns of one site (tap the stage tag)
 function openProjEdit(idU){
@@ -1477,7 +1505,7 @@ function openMenu(){
  <div class="stats"><div class="stat"><b>${num(G.length)}</b><span>обекта</span></div><div class="stat"><b>${num(L.length)}</b><span>точки</span></div><div class="stat"><b>${ops}</b><span>собственици</span></div></div>
  <p class="sub">Последна промяна: ${fmtDate(META.changed)}${META.lastPkg?` · последен пакет от ${esc(META.lastPkg.by||'неизвестен')} (${fmtDate(META.lastPkg.created)})`:''}</p>
  <div class="gl">${T('Списъци','Lists')}</div>
- <div class="group"><button class="row" type="button" data-go="projects">${IC_LAYERS}<span>${T('Проекти','Projects')}<small>${liveProjects().length?liveProjects().map(p=>esc(p.name)).join(', '):T('Списъци с обекти и етапи от Excel','Lists of sites with stages from Excel')}</small></span></button></div>
+ <div class="group"><button class="row" type="button" data-go="projects">${IC_LAYERS}<span>${T('Списъци и проекти','Lists and projects')}<small>${liveProjects().length?liveProjects().map(p=>esc(p.name)).join(', '):T('Твои списъци с обекти, с или без етапи','Your own lists of sites, with or without stages')}</small></span></button></div>
  <div class="gl">Добавяне</div>
  <div class="group">
   <button class="row" type="button" data-go="add">${IC.plus}<span>Добави обект<small>Ръчно или от текущото място</small></span></button>
@@ -1536,11 +1564,13 @@ function openActions(k){
  <div class="group">
   <button class="row" type="button" data-a="share">${IC.share}<span>${T('Сподели точката','Share the point')}<small>${T('Линк към Google Maps във Viber, имейл…','Google Maps link via Viber, e-mail…')}</small></span></button>
   <button class="row" type="button" data-a="edit">${IC.edit}<span>Редактирай</span></button>
+  <button class="row" type="button" data-a="list">${IC_LAYERS}<span>${T('Добави към списък…','Add to list…')}<small>${(n=>n?T('В ','In ')+esc(n):T('Оглед, проблемни, за колега…','Survey, issues, for a colleague…'))(liveProjects().filter(p=>p.items[pid(r.id)]&&!p.items[pid(r.id)].del).map(p=>p.name).join(', '))}</small></span></button>
   <button class="row" type="button" data-a="near">${IC.near}<span>Покажи най-близките обекти</span></button>
   <button class="row danger" type="button" data-a="del">${IC.trash}<span>Изтрий обекта<small>Изтриването се предава и с пакета</small></span></button>
  </div>`);
  p.addEventListener('click',async e=>{const a=e.target.closest('[data-a]');if(!a)return;
   if(a.dataset.a==='share'){sharePoint(r);return;}
+  if(a.dataset.a==='list'){openAddToList(r);return;}
   if(a.dataset.a==='edit')openEdit(r);
   else if(a.dataset.a==='near'){closeSheet();stopMe();near={type:'site',k:r.k,lat:r.lat,lon:r.lon,id:r.id,name:r.name};q.value='';search();window.scrollTo(0,0);}
   else if(a.dataset.a==='del'){const idx=ALL.findIndex(x=>x.k===r.k);const before={...ALL[idx]};
