@@ -672,7 +672,7 @@ if(LANG==='en'){
   .observe(document.body,{childList:true,subtree:true,characterData:true});
 }
 
-const APP_VER='46';
+const APP_VER='47';
 /* ====================== helpers ====================== */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -750,7 +750,7 @@ function oblOf(a){const m=String(a||'').match(/обл\.\s*([^,(]+)/);return m?m[
 let PLACE=[],OBL=[];
 let GOF=[];
 // a site's values for a field across all its options (empty cells of some options do not count)
-const gvals=(i,fid)=>[...new Set((GOF[i]||[i]).map(j=>xv(j,fid)).filter(Boolean))];
+const gvals=(i,fid)=>[...new Set((GOF[i]||[i]).map(j=>fv(j,fid)).filter(Boolean))];
 function rebuild(){
  L=ALL.filter(r=>!r.del);
  KEYI=new Map(L.map((r,i)=>[r.k,i]));
@@ -789,7 +789,7 @@ function card(k){
  const isOrigin=near&&near.type==='site'&&g.some(p=>L[p].k===near.k);
  const xs0=r.x||{},acc=defBy(RX_ACCESS).map(d=>String(xs0[d.id]??'').trim()).find(Boolean);
  const lock=acc?`<span class="acclock" title="${esc(T('Достъп: ','Access: ')+acc)}" role="img" aria-label="${esc(T('Нужен достъп: ','Access required: ')+acc)}">${IC_LOCK}</span>`:'';
- const co=coloOf(r),stype=xval(r,RX_TYPE).find(Boolean)||'',pwr=g.map(j=>xval(L[j],RX_POWER).find(Boolean)).find(Boolean)||'',oa=g.map(j=>xval(L[j],RX_ONAIR).find(Boolean)).find(Boolean);
+ const co=coloOf(r),stype=xval(r,RX_TYPE).find(Boolean)||'',pwr=pwrCat(g.map(j=>xval(L[j],RX_POWER).find(Boolean)).find(Boolean)||''),oa=g.map(j=>xval(L[j],RX_ONAIR).find(Boolean)).find(Boolean);
  const sameId=v=>String(v).toUpperCase().replace(/\s+/g,'')===String(r.id).toUpperCase().replace(/\s+/g,'');
  // header: status dot, ID (coloured by colocation role), name, owner and type, distance, menu
  let h=`<article class="c${isOrigin?' origin':''}" data-k="${k}"><div class="t">`+
@@ -808,7 +808,7 @@ function card(k){
    g.map(p=>`<button class="opt${it.hits&&it.hits.has(p)?' hit':''}" type="button" data-p="${p}" aria-pressed="${p===i}">${L[p].opt||1}</button>`).join('')+`</span></div>`;
  h+=`</div>`;
  const xs=r.x||{},LD=liveDefs(),has=d=>String(xs[d.id]??'').trim()!=='';
- const coloIds=new Set([...defBy(RX_HOST),...defBy(RX_GUEST),...defBy(RX_TYPE),...defBy(RX_POWER),...contactDefs()].map(d=>d.id));
+ const coloIds=new Set([...defBy(RX_HOST),...defBy(RX_GUEST),...defBy(RX_TYPE),...contactDefs()].map(d=>d.id));
  const tags=LD.filter(d=>d.badge&&has(d)&&!coloIds.has(d.id));
  if(tags.length)h+=`<div class="tags">${tags.map(d=>{const w=d.warn&&String(xs[d.id])!==String((d.opts||[])[0]??'');
    return `<span class="tag${w?' warn':''}" title="${esc(d.name)}">${w?IC.key:''}${hl(d.type==='yesno'?d.name+': '+xs[d.id]:xs[d.id])}</span>`;}).join('')}</div>`;
@@ -1373,6 +1373,10 @@ const regOf=i=>String(L[i].id).trim().slice(0,3).toUpperCase();
 const EMPTY='\u0000';
 function saveFlt(){try{localStorage.setItem('flt',JSON.stringify(FLT))}catch(e){}}
 const xv=(i,fid)=>String((L[i].x||{})[fid]??'').trim();
+// Power Source: a subscriber number (6+ digits, or only digits) means a utility account ("Партида ЕРМ"); anything else is shown as written
+const pwrCat=v=>!v?'':(/\d{6,}/.test(v)||/^[\d\s\-\/.]+$/.test(v))?'Партида ЕРМ':v;
+let _pw=null;const pwrIds=()=>{const k=DEFS.map(d=>d.id+d.name).join('|');if(!_pw||_pw.k!==k)_pw={k,s:new Set(defBy(RX_POWER).map(d=>d.id))};return _pw.s;};
+const fv=(i,fid)=>pwrIds().has(fid)?pwrCat(xv(i,fid)):xv(i,fid);
 function passes(i,ex){
  if(ex!=='reg'&&FLT.reg&&FLT.reg.length&&!FLT.reg.includes(regOf(i)))return false;
  if(ex!=='role'&&FLT.role&&FLT.role.length&&!FLT.role.includes(coloOf(L[i]).role))return false;
@@ -1435,10 +1439,10 @@ function openFilters(){
  if(rg.length>1)h+=`<div class="fsec"><h3>Район <small>първите 3 букви на Site ID</small>${FLT.reg.length?'<button type="button" data-clr="reg">Махни</button>':''}</h3>${vlist('reg',casc(rg,i=>regOf(i),'reg'),FLT.reg,'')}</div>`;
  if(pl.filter(([v])=>v!==EMPTY).length>1)h+=`<div class="fsec"><h3>Населено място <small>от адреса</small>${FLT.place.length?'<button type="button" data-clr="place">Махни</button>':''}</h3>${vlist('place',casc(pl,i=>PLACE[i],'place'),FLT.place,'няма в адреса')}</div>`;
  if(ob.filter(([v])=>v!==EMPTY).length>1)h+=`<div class="fsec"><h3>Област <small>от адреса</small>${FLT.obl.length?'<button type="button" data-clr="obl">Махни</button>':''}</h3>${vlist('obl',casc(ob,i=>OBL[i],'obl'),FLT.obl,'няма в адреса')}</div>`;
- for(const d of D){const f=facet(i=>xv(i,d.id),1),filled=f.filter(([v])=>v!==EMPTY);const c=FLT.f[d.id]||{};
+ for(const d of D){const f=facet(i=>fv(i,d.id),1),filled=f.filter(([v])=>v!==EMPTY);const c=FLT.f[d.id]||{};
   if(!filled.length)continue;
   const clr=FLT.f[d.id]?`<button type="button" data-clr="f:${esc(d.id)}">Махни</button>`:'';
-  if((filled.length<=25||(RX_LISTF.test(d.name.trim())&&filled.length<=300))&&d.type!=='longtext')h+=`<div class="fsec"><h3>${esc(d.name)}${clr}</h3>${vlist('f:'+d.id,casc(f,i=>xv(i,d.id),'f:'+d.id,1),c.vals||[],'празно')}</div>`;
+  if((filled.length<=25||(RX_LISTF.test(d.name.trim())&&filled.length<=300))&&d.type!=='longtext')h+=`<div class="fsec"><h3>${esc(d.name)}${clr}</h3>${vlist('f:'+d.id,casc(f,i=>fv(i,d.id),'f:'+d.id,1),c.vals||[],'празно')}</div>`;
   else{const fc=new Map(facet(i=>xv(i,d.id)?'1':'',1,'f:'+d.id)),e=fc.get(EMPTY)||0,filledN=fc.get('1')||0;
    h+=`<div class="fsec"><h3>${esc(d.name)} <small>${num(filled.length)} различни стойности</small>${clr}</h3><div class="seg" data-seg="f:${esc(d.id)}">
    ${[['','Всички'],['filled',`Попълнено (${num(filledN)})`],['empty',`Празно (${num(e)})`]].map(([m,l])=>`<button type="button" data-v="${m}" aria-pressed="${(c.mode||'')===m}">${l}</button>`).join('')}</div></div>`;}}
