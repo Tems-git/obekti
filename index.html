@@ -467,6 +467,8 @@ details.det[open]{background:var(--surface-2)}
 .ownrow .dist{font-size:11.5px;padding:3px 8px;border-radius:6px}
 .c>.row2.colo{margin-top:-2px}
 .hd .nm .stype{margin-left:8px;vertical-align:2px}
+.stype.pwr{display:inline-flex;align-items:center;gap:3px;color:var(--warn,#b26a00)}
+.hd .nm .stype+.stype{margin-left:4px}
 .gm{box-shadow:0 2px 8px color-mix(in srgb,var(--accent) 30%,transparent)}
 @media (hover:hover){.gm:hover{filter:brightness(1.07)}.wz:hover{filter:brightness(.97)}}
 .c.origin{box-shadow:0 0 0 2px var(--accent),0 6px 18px color-mix(in srgb,var(--accent) 18%,transparent)}
@@ -670,7 +672,7 @@ if(LANG==='en'){
   .observe(document.body,{childList:true,subtree:true,characterData:true});
 }
 
-const APP_VER='44';
+const APP_VER='45';
 /* ====================== helpers ====================== */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -787,12 +789,12 @@ function card(k){
  const isOrigin=near&&near.type==='site'&&g.some(p=>L[p].k===near.k);
  const xs0=r.x||{},acc=defBy(RX_ACCESS).map(d=>String(xs0[d.id]??'').trim()).find(Boolean);
  const lock=acc?`<span class="acclock" title="${esc(T('Достъп: ','Access: ')+acc)}" role="img" aria-label="${esc(T('Нужен достъп: ','Access required: ')+acc)}">${IC_LOCK}</span>`:'';
- const co=coloOf(r),stype=xval(r,RX_TYPE).find(Boolean)||'',oa=g.map(j=>xval(L[j],RX_ONAIR).find(Boolean)).find(Boolean);
+ const co=coloOf(r),stype=xval(r,RX_TYPE).find(Boolean)||'',pwr=g.map(j=>xval(L[j],RX_POWER).find(Boolean)).find(Boolean)||'',oa=g.map(j=>xval(L[j],RX_ONAIR).find(Boolean)).find(Boolean);
  const sameId=v=>String(v).toUpperCase().replace(/\s+/g,'')===String(r.id).toUpperCase().replace(/\s+/g,'');
  // header: status dot, ID (coloured by colocation role), name, owner and type, distance, menu
  let h=`<article class="c${isOrigin?' origin':''}" data-k="${k}"><div class="t">`+
   `<span class="id role-${co.role}"${co.role!=='solo'?` title="${esc(roleName(co.role))}"`:''}>${oa?`<span class="onair" title="On Air: ${esc(oa)}" role="img" aria-label="On Air"></span>`:''}${esc(r.id)}</span>`+
-  `<div class="hd"><span class="nm">${hl(r.name||'')}${lock}${stype?`<span class="stype">${hl(stype)}</span>`:''}</span></div>`+
+  `<div class="hd"><span class="nm">${hl(r.name||'')}${lock}${stype?`<span class="stype">${hl(stype)}</span>`:''}${pwr?`<span class="stype pwr" title="Power Source">${IC_BOLT}${hl(pwr)}</span>`:''}</span></div>`+
   `<button class="more-btn" type="button" data-act="${esc(r.k)}" aria-label="Действия">${IC.dots}</button></div>`;
  const pit0=projItem(r),pit=pit0&&!pit0.del&&(PROJ.stageCol||PROJ.cols.length)?pit0:null,pst=stageOf(pit);
  if(r.own||o||pit)h+=`<div class="ownrow">${pit?`<button type="button" class="stg" data-pedit="${esc(pid(r.id))}" style="--sc:${stageColor(pst)}" title="${T('Промени','Edit')}">${esc(pst||(PROJ.stageCol?T('без етап','no stage'):'✎ '+esc(PROJ.name)))}</button>`:''}${r.own?`<span class="own ${OPCLS.get(ownerOf(r))||'p5'}">${hl(r.own)}</span>`:''}`+(o?(isOrigin?`<span class="dist origin">${T('избран','selected')}</span>`:`<span class="dist">${near.type==='me'?`<svg class="dirx" width="11" height="11" viewBox="0 0 24 24" style="transform:rotate(${Math.round(brg(o,r))}deg)" aria-hidden="true"><path d="M12 2l7 19-7-4-7 4z" fill="currentColor"/></svg>`:''}${fmtKm(km(o,r))}${near.type==='me'?' '+dir(o,r):''}</span>`):'')+`</div>`;
@@ -806,7 +808,7 @@ function card(k){
    g.map(p=>`<button class="opt${it.hits&&it.hits.has(p)?' hit':''}" type="button" data-p="${p}" aria-pressed="${p===i}">${L[p].opt||1}</button>`).join('')+`</span></div>`;
  h+=`</div>`;
  const xs=r.x||{},LD=liveDefs(),has=d=>String(xs[d.id]??'').trim()!=='';
- const coloIds=new Set([...defBy(RX_HOST),...defBy(RX_GUEST),...defBy(RX_TYPE),...contactDefs()].map(d=>d.id));
+ const coloIds=new Set([...defBy(RX_HOST),...defBy(RX_GUEST),...defBy(RX_TYPE),...defBy(RX_POWER),...contactDefs()].map(d=>d.id));
  const tags=LD.filter(d=>d.badge&&has(d)&&!coloIds.has(d.id));
  if(tags.length)h+=`<div class="tags">${tags.map(d=>{const w=d.warn&&String(xs[d.id])!==String((d.opts||[])[0]??'');
    return `<span class="tag${w?' warn':''}" title="${esc(d.name)}">${w?IC.key:''}${hl(d.type==='yesno'?d.name+': '+xs[d.id]:xs[d.id])}</span>`;}).join('')}</div>`;
@@ -829,6 +831,8 @@ const RX_ACCESS=/^(site\s*)?access$|^достъп$/i, RX_HOST=/^(site\s*)?host$|
  RX_GUEST=/^((first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\s+)?guest(\s*\d+)?$|^(първи|втори|трети|четвърти)?\s*гост(\s*\d+)?$/i;
 const defBy=re=>liveDefs().filter(d=>re.test(d.name.trim()));
 const RX_TYPE=/^(site\s*)?type$|^тип(\s+на\s+обекта)?$/i;
+const RX_POWER=/^power(\s*source)?$|^захранване$/i;
+const IC_BOLT='<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>';
 const RX_CPHONE=/phone|телефон|^тел\.?$|gsm|mobile|мобилен/i, RX_CNAME=/contact|контакт|лице\s*за\s*връзка|отговорник/i;
 const contactDefs=()=>liveDefs().filter(d=>RX_CNAME.test(d.name)||(RX_CPHONE.test(d.name)&&!RX_ACCESS.test(d.name)));
 const RX_ONAIR=/^on[\s-]*air$/i, RX_LISTF=/construction\s*type|^(site\s*)?type$/i;
@@ -1344,6 +1348,7 @@ function openHelp(focus){
   li(`<span class="acclock">${IC_LOCK}</span>`,T('<b>Червен катинар</b> – нужен е достъп (колона Site Access). Подробностите са в „Детайли“.','<b>Red lock</b> – access is required (Site Access column). Details are under “Details”.'))+
   li('<span class="stg" style="--sc:#1a73e8">Монтаж</span>',T('<b>Цветен етикет с етап</b> – само в проект. Натисни го, за да смениш етапа и колоните на проекта.','<b>Coloured stage tag</b> – only in a project. Tap it to change the stage and the project columns.'))+
   li('<span class="stype">Rooftop</span>',T('<b>Етикет до името</b> – типът на обекта (Site Type).','<b>Tag next to the name</b> – the site type (Site Type).'))+
+  li('<span class="stype pwr">'+IC_BOLT+'Grid</span>',T('<b>Мълния</b> – захранването на обекта (Power Source).','<b>Bolt</b> – the site power source (Power Source).'))+
   li(`<span class="lgic">${IC_COLO}</span>`,T('<b>Колокация</b> – домакин / гости. Удебелено е нашият номер или оператор.','<b>Colocation</b> – host / guests. Bold is our ID or operator.'))+
   li(`<span class="lgic">${IC_PERSON}</span>`,T('<b>Контакт</b> – лице, телефон и имейл. Телефонът звъни, имейлът отваря пощата.','<b>Contact</b> – person, phone and e-mail. Tap the phone to call, the e-mail to write.'))+
   li(`<span class="lgic">${IC_LAYERS}</span>`,T('<b>Опции</b> – един обект с няколко кандидат-места; бутоните 1, 2… сменят адреса и координатите.','<b>Options</b> – one site with several candidate locations; buttons 1, 2… switch address and coordinates.')));
