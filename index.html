@@ -672,7 +672,7 @@ if(LANG==='en'){
   .observe(document.body,{childList:true,subtree:true,characterData:true});
 }
 
-const APP_VER='45';
+const APP_VER='46';
 /* ====================== helpers ====================== */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -835,7 +835,7 @@ const RX_POWER=/^power(\s*source)?$|^захранване$/i;
 const IC_BOLT='<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>';
 const RX_CPHONE=/phone|телефон|^тел\.?$|gsm|mobile|мобилен/i, RX_CNAME=/contact|контакт|лице\s*за\s*връзка|отговорник/i;
 const contactDefs=()=>liveDefs().filter(d=>RX_CNAME.test(d.name)||(RX_CPHONE.test(d.name)&&!RX_ACCESS.test(d.name)));
-const RX_ONAIR=/^on[\s-]*air$/i, RX_LISTF=/construction\s*type|^(site\s*)?type$/i;
+const RX_ONAIR=/^on[\s-]*air$/i, RX_LISTF=/construction\s*type|^(site\s*)?type$|^power(\s*source)?$|^захранване$/i;
 const xval=(r,re)=>defBy(re).map(d=>String((r.x||{})[d.id]??'').trim());
 // host: the Host column names this site (its ID, or its owner); guest: one of the Guest columns does; solo: no colocation
 function coloOf(r){
