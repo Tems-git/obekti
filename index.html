@@ -467,11 +467,21 @@ details.det[open]{background:var(--surface-2)}
 .ownrow .dist{font-size:11.5px;padding:3px 8px;border-radius:6px}
 .c>.row2.colo{margin-top:-2px}
 .hd .nm .stype{margin-left:8px;vertical-align:2px}
+.xhead{font:600 12px/1 var(--sans);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:14px 4px 8px}
+.c.xc{border-left:4px solid var(--xc)}
+.c.xc .xid{display:inline-flex;align-items:center;gap:6px;background:var(--surface-2);color:var(--fg);border:1.5px solid var(--xc)}
+.c.xc .own{background:transparent;border:1px solid}
+.xrel{display:flex;gap:7px;align-items:flex-start;font-size:13.5px;line-height:1.4;padding:8px 10px;border-radius:10px;margin:8px 0;background:var(--surface-2);color:var(--fg)}
+.xrel svg{flex:none;margin-top:2px}
+.xrel.they-guest,.xrel.us-guest{background:var(--p3s);color:var(--p3)}
+.xrel.sep{background:var(--warn-soft);color:var(--warn)}
+.xgo{border:0;background:none;padding:0;font:600 13px var(--mono,monospace);color:inherit;text-decoration:underline;cursor:pointer}
+.c.xc .b .xnear{flex:0 0 auto}
 .xpin{position:relative;width:16px;height:16px;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.35))}
 .xpin svg{display:block}
 .xpin .xl{display:none;position:absolute;left:19px;top:-1px;white-space:nowrap;font:600 11px/1.3 var(--sans);color:#1a1a1a;text-shadow:0 0 2px #fff,0 0 3px #fff,0 0 4px #fff}
 #map.zlbl .xpin .xl{display:block}
-.lyrctl{background:var(--surface);color:var(--ink);border-radius:10px;box-shadow:0 1px 6px rgba(0,0,0,.25);font:500 13px/1.3 var(--sans)}
+.lyrctl{background:var(--surface);color:var(--fg);border-radius:10px;box-shadow:0 1px 6px rgba(0,0,0,.25);font:500 13px/1.3 var(--sans)}
 .lyrctl .lyrbtn{display:flex;align-items:center;gap:6px;border:0;background:none;color:inherit;font:inherit;padding:8px 10px;cursor:pointer}
 .lyrctl .lyrbox{display:none;padding:2px 10px 8px;border-top:1px solid var(--line)}
 .lyrctl.open .lyrbox{display:block}
@@ -480,7 +490,7 @@ details.det[open]{background:var(--surface-2)}
 .lyrctl small{color:var(--muted)}
 .swatches{display:flex;gap:8px;flex-wrap:wrap}
 .swatches button{width:30px;height:30px;border-radius:50%;border:3px solid var(--surface);box-shadow:0 0 0 1px var(--line);cursor:pointer}
-.swatches button[aria-pressed=true]{outline:3px solid var(--ink)!important;outline-offset:2px}
+.swatches button[aria-pressed=true]{outline:3px solid var(--fg)!important;outline-offset:2px}
 .lyrrow{display:flex;align-items:center;gap:10px}
 .lyrrow>span{flex:1;min-width:0}
 .stype.pwr{display:inline-flex;align-items:center;gap:3px;color:var(--warn,#b26a00)}
@@ -689,7 +699,7 @@ if(LANG==='en'){
   .observe(document.body,{childList:true,subtree:true,characterData:true});
 }
 
-const APP_VER='49';
+const APP_VER='50';
 /* ====================== helpers ====================== */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -919,6 +929,7 @@ function welcome(){
 function render(more){
  if(!L.length){welcome();return;}
  if(!more){shown=0;list.innerHTML='';}
+ XRES=!more&&q.value.trim()&&typeof liveLayers==='function'?extMatches(curTerms.map(x=>[x,tl(x)])):more?XRES:[];
 
  const end=Math.min(res.length,shown+PAGE);let h='';
  for(let k=shown;k<end;k++)h+=card(k);
@@ -926,7 +937,8 @@ function render(more){
  list.insertAdjacentHTML('beforeend',h);shown=end;
  if(shown<res.length)list.insertAdjacentHTML('beforeend',`<button id="more" class="more" type="button">Покажи още ${Math.min(PAGE,res.length-shown)} · остават ${num(res.length-shown)}</button>`);
  if(!res.length&&PROJ&&!q.value.trim()&&!activeFilters().length&&!Object.values(PROJ.items).some(x=>!x.del)){list.innerHTML='<div class="empty">'+ILL_EMPTY+'<strong>'+T('Списъкът е празен','The list is empty')+'</strong><span>'+T('Отвори „Всички обекти“ от заглавието горе и добавяй с „⋯“ → „Добави към списък“.','Open “All sites” from the title above and add with “⋯” → “Add to list”.')+'</span></div>';}
- else if(!res.length)list.innerHTML='<div class="empty">'+ILL_EMPTY+'<strong>Няма намерени обекти</strong><span>Опитай с номер, име или улица'+(opF!=='all'?', или избери „Всички“':'')+(activeFilters().length?', или махни някой филтър':'')+'.</span></div>';
+ else if(!res.length&&!XRES.length)list.innerHTML='<div class="empty">'+ILL_EMPTY+'<strong>Няма намерени обекти</strong><span>Опитай с номер, име или улица'+(opF!=='all'?', или избери „Всички“':'')+(activeFilters().length?', или махни някой филтър':'')+'.</span></div>';
+ if(!more&&XRES.length)list.insertAdjacentHTML('afterbegin',`<div class="xhead">${T('Други оператори','Other operators')} · ${num(XRES.length)}${XRES.length>=30?'+':''}</div>`+XRES.map(([l,p],i)=>extCard(l,p,i)).join('')+(res.length?`<div class="xhead">${T('Наши обекти','Our sites')}</div>`:''));
 }
 let QM=null;
 function search(){
@@ -1035,10 +1047,37 @@ const liveLayers=()=>LAYERS.filter(l=>!l.del);
 async function persistLayers(){await idb.set('layers',LAYERS);}
 const shapeSvg=(s,c,sz=16)=>{const h=sz/2;const d=s==='triangle'?`M${h} 1L${sz-1} ${sz-2}H1Z`:s==='square'?`M2 2H${sz-2}V${sz-2}H2Z`:`M${h} 1L${sz-1} ${h}L${h} ${sz-1}L1 ${h}Z`;
  return `<svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" aria-hidden="true"><path d="${d}" fill="${c}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`;};
+// how another operator's point relates to our sites: colocation (either way), a separate site nearby, or far away
+const SAME_M=0.075;
+function extRel(l,p){
+ let best=null,bd=1e9;for(const r of L){if(r.del||!isFinite(r.lat))continue;const d=km(p,r);if(d<bd){bd=d;best=r;}}
+ if(!best)return null;
+ const c=coloOf(best),pid=norm(String(p.id)).replace(/\s+/g,''),op=norm(l.op).split(/\s+/)[0];
+ const hit=v=>{const s=norm(String(v));return (pid.length>=3&&s.replace(/\s+/g,'').includes(pid))||(op.length>=3&&s.includes(op));};
+ const near=bd<=SAME_M;
+ if(near&&c.host&&hit(c.host))return {cls:'us-guest',r:best,d:bd,txt:T(`Колокация: ние сме гост при ${l.op}`,`Colocation: we are a guest of ${l.op}`)};
+ if(c.guests.some(hit))return {cls:'they-guest',r:best,d:bd,txt:T(`Колокация: ${l.op} е гост при нас`,`Colocation: ${l.op} is a guest at our site`)};
+ if(near)return {cls:'sep',r:best,d:bd,txt:T(`На същото място, но без колокация в нашите данни – вероятно отделен обект`,`Same place, but no colocation in our data – probably a separate site`)};
+ return {cls:'far',r:best,d:bd,txt:T('Отделен обект','Separate site')};
+}
+const relHtml=(rel)=>rel?`<div class="xrel ${rel.cls}">${IC_COLO}<span>${esc(rel.txt)} · <button type="button" class="xgo" data-our="${esc(rel.r.id)}">${esc(rel.r.id)}</button> ${fmtKm(rel.d)}</span></div>`:'';
+function extMatches(terms){
+ if(!terms.length)return [];const out=[];
+ for(const l of liveLayers())for(const p of l.pts){
+  if(!p._h){const h=norm(p.id+' '+(p.name||''));p._h=h+' '+tl(h)+' '+h.replace(/\s+/g,'');}
+  if(terms.every(([a,b])=>p._h.includes(a)||p._h.includes(b)))out.push([l,p]);if(out.length>=30)return out;}
+ return out;
+}
+function extCard(l,p,i){const ll=fx(p.lat)+','+fx(p.lon),o=origin(),rel=extRel(l,p);
+ return `<article class="c xc" style="--xc:${l.color}"><div class="t"><span class="id xid">${shapeSvg(l.shape,l.color,12)}${hl(String(p.id))}</span><div class="hd"><span class="nm">${hl(p.name||'')}</span></div></div>
+  <div class="ownrow"><span class="own" style="color:${l.color};border-color:${l.color}">${esc(l.op)}</span>${o?`<span class="dist">${fmtKm(km(o,p))}</span>`:''}</div>
+  ${relHtml(rel)}
+  <div class="b"><a class="gm" href="https://www.google.com/maps/search/?api=1&query=${ll}" target="_blank" rel="noopener">Google Maps</a><a class="wz" href="${wazeHref(ll)}" target="_blank" rel="noopener">Waze</a><button type="button" class="xnear" data-xi="${i}" title="${T('Наши обекти наблизо и карта','Our sites nearby and map')}">${IC.near}</button></div></article>`;}
+let XRES=[];
 function extPopup(l,p){const ll=fx(p.lat)+','+fx(p.lon),o=origin();
  const extra=Object.entries(p.x||{}).slice(0,6).map(([k,v])=>`<div class="pa"><small>${esc(k)}:</small> ${esc(v)}</div>`).join('')||(p.desc?`<div class="pa">${esc(p.desc)}</div>`:'');
  return `<div class="pp"><div>${shapeSvg(l.shape,l.color,12)} <b class="pid">${esc(p.id)}</b><span class="pn">${esc(p.name||'')}</span></div><div class="pa"><b style="color:${l.color}">${esc(l.op)}</b></div>${extra}`+
-  (o?`<div class="pd">${fmtKm(km(o,p))}</div>`:'')+
+  (o?`<div class="pd">${fmtKm(km(o,p))}</div>`:'')+relHtml(extRel(l,p))+
   `<div class="pb"><a class="g" href="https://www.google.com/maps/search/?api=1&query=${ll}" target="_blank" rel="noopener">Google Maps</a><a class="w" href="${wazeHref(ll)}" target="_blank" rel="noopener">Waze</a></div></div>`;}
 function drawExt(force){
  if(!MAP||!extLayer||!MAP._loaded)return;
@@ -1575,6 +1614,8 @@ function openFilters(){
 let tmr;q.addEventListener('input',()=>{clearTimeout(tmr);tmr=setTimeout(()=>{if(near&&near.type==='site')near=null;search()},120)});
 clr.onclick=()=>{q.value='';search();q.focus()};
 chips.addEventListener('click',e=>{const c=e.target.closest('.chip');if(!c)return;opF=c.dataset.o;search();});
+document.addEventListener('click',e=>{const g=e.target.closest('.xgo');if(g){e.preventDefault();if(mapOpen())closeMap();near=null;q.value=g.dataset.our;search();window.scrollTo(0,0);return;}
+ const n=e.target.closest('.xnear');if(n){const it=XRES[+n.dataset.xi];if(!it)return;const [l,p]=it;stopMe();near={type:'site',k:'ext:'+l.id+':'+p.id,lat:p.lat,lon:p.lon,id:p.id,name:(p.name?p.name+' · ':'')+l.op};q.value='';search();window.scrollTo(0,0);setTimeout(()=>openMap('near'),50);}});
 list.addEventListener('click',async e=>{
  const go=e.target.closest('[data-go]');if(go){openSource(go.dataset.go);return;}
  if(e.target.closest('#more')){render(true);return;}
