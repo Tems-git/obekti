@@ -467,6 +467,22 @@ details.det[open]{background:var(--surface-2)}
 .ownrow .dist{font-size:11.5px;padding:3px 8px;border-radius:6px}
 .c>.row2.colo{margin-top:-2px}
 .hd .nm .stype{margin-left:8px;vertical-align:2px}
+.xpin{position:relative;width:16px;height:16px;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.35))}
+.xpin svg{display:block}
+.xpin .xl{display:none;position:absolute;left:19px;top:-1px;white-space:nowrap;font:600 11px/1.3 var(--sans);color:#1a1a1a;text-shadow:0 0 2px #fff,0 0 3px #fff,0 0 4px #fff}
+#map.zlbl .xpin .xl{display:block}
+.lyrctl{background:var(--surface);color:var(--ink);border-radius:10px;box-shadow:0 1px 6px rgba(0,0,0,.25);font:500 13px/1.3 var(--sans)}
+.lyrctl .lyrbtn{display:flex;align-items:center;gap:6px;border:0;background:none;color:inherit;font:inherit;padding:8px 10px;cursor:pointer}
+.lyrctl .lyrbox{display:none;padding:2px 10px 8px;border-top:1px solid var(--line)}
+.lyrctl.open .lyrbox{display:block}
+.lyrctl label{display:flex;align-items:center;gap:7px;padding:5px 0;white-space:nowrap}
+.lyrctl .dot{width:11px;height:11px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
+.lyrctl small{color:var(--muted)}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatches button{width:30px;height:30px;border-radius:50%;border:3px solid var(--surface);box-shadow:0 0 0 1px var(--line);cursor:pointer}
+.swatches button[aria-pressed=true]{outline:3px solid var(--ink)!important;outline-offset:2px}
+.lyrrow{display:flex;align-items:center;gap:10px}
+.lyrrow>span{flex:1;min-width:0}
 .stype.pwr{display:inline-flex;align-items:center;gap:3px;color:var(--warn,#b26a00)}
 .hd .nm .stype+.stype{margin-left:4px}
 .gm{box-shadow:0 2px 8px color-mix(in srgb,var(--accent) 30%,transparent)}
@@ -673,7 +689,7 @@ if(LANG==='en'){
   .observe(document.body,{childList:true,subtree:true,characterData:true});
 }
 
-const APP_VER='48';
+const APP_VER='49';
 /* ====================== helpers ====================== */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1000,7 +1016,8 @@ async function openMap(mode){
  $('#mapView').hidden=false;document.body.style.overflow='hidden';
  if(!MAP){MAP=LF.map('map',{zoomControl:true});
   LF.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(MAP);
-  mapLayer=LF.layerGroup().addTo(MAP);}
+  mapLayer=LF.layerGroup().addTo(MAP);extLayer=LF.layerGroup().addTo(MAP);MAP.on('moveend',()=>drawExt());}
+ if(!ourOn){MAP.addLayer(mapLayer);ourOn=true;}renderLayerCtl();
  setTimeout(()=>{MAP.invalidateSize();drawMap(true);},30);
 }
 function closeMap(){$('#mapView').hidden=true;document.body.style.overflow='';}
@@ -1009,6 +1026,87 @@ function popupHtml(r,o){const ll=fx(r.lat)+','+fx(r.lon);const [ad]=r.addr?split
  return `<div class="pp"><div><b class="pid">${esc(r.id)}</b><span class="pn">${esc(r.name||'')}</span>${acc?`<span class="acclock">${IC_LOCK}</span>`:''}</div>${ad?`<div class="pa">${esc(ad)}</div>`:''}`+
   (o&&near?`<div class="pd">${fmtKm(km(o,r))}${near.type==='me'?' '+dir(o,r):''}</div>`:'')+
   `<div class="pb"><button type="button" class="r${inRoute(r.k)?' on':''}" data-rt="${esc(r.k)}">${inRoute(r.k)?T('✓ В маршрута','✓ In route'):T('+ Маршрут','+ Route')}</button></div><div class="pb"><a class="g" href="https://www.google.com/maps/search/?api=1&query=${ll}" target="_blank" rel="noopener">Google Maps</a><a class="w" href="${wazeHref(ll)}" ${IS_ANDROID?'':'target="_blank" rel="noopener"'}>Waze</a></div></div>`;}
+/* ====================== other operators: separate map layers ======================
+   Points from KML/KMZ, kept apart from our sites (IndexedDB key 'layers'). Shown only on the map,
+   each layer with its own colour and shape, and each can be switched on and off. */
+let LAYERS=[],extLayer=null,ourOn=true;
+const LCOLORS=['#f57c00','#8e24aa','#d81b60','#00897b','#6d4c41','#c9a000'],LSHAPES=['diamond','triangle','square'];
+const liveLayers=()=>LAYERS.filter(l=>!l.del);
+async function persistLayers(){await idb.set('layers',LAYERS);}
+const shapeSvg=(s,c,sz=16)=>{const h=sz/2;const d=s==='triangle'?`M${h} 1L${sz-1} ${sz-2}H1Z`:s==='square'?`M2 2H${sz-2}V${sz-2}H2Z`:`M${h} 1L${sz-1} ${h}L${h} ${sz-1}L1 ${h}Z`;
+ return `<svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" aria-hidden="true"><path d="${d}" fill="${c}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`;};
+function extPopup(l,p){const ll=fx(p.lat)+','+fx(p.lon),o=origin();
+ const extra=Object.entries(p.x||{}).slice(0,6).map(([k,v])=>`<div class="pa"><small>${esc(k)}:</small> ${esc(v)}</div>`).join('')||(p.desc?`<div class="pa">${esc(p.desc)}</div>`:'');
+ return `<div class="pp"><div>${shapeSvg(l.shape,l.color,12)} <b class="pid">${esc(p.id)}</b><span class="pn">${esc(p.name||'')}</span></div><div class="pa"><b style="color:${l.color}">${esc(l.op)}</b></div>${extra}`+
+  (o?`<div class="pd">${fmtKm(km(o,p))}</div>`:'')+
+  `<div class="pb"><a class="g" href="https://www.google.com/maps/search/?api=1&query=${ll}" target="_blank" rel="noopener">Google Maps</a><a class="w" href="${wazeHref(ll)}" target="_blank" rel="noopener">Waze</a></div></div>`;}
+function drawExt(force){
+ if(!MAP||!extLayer||!MAP._loaded)return;
+ // an open popup of a layer point moves the map – keep its marker instead of redrawing
+ const pop=MAP._popup;if(!force&&pop&&MAP.hasLayer(pop)&&pop._source&&extLayer.hasLayer(pop._source))return;
+ extLayer.clearLayers();
+ const b=MAP.getBounds().pad(0.3),z=MAP.getZoom();
+ $('#map').classList.toggle('zlbl',z>=15);
+ if(z<9)return;
+ for(const l of liveLayers()){if(!l.on)continue;let n=0;
+  for(const p of l.pts){if(!b.contains([p.lat,p.lon]))continue;if(++n>600)break;
+   LF.marker([p.lat,p.lon],{icon:LF.divIcon({className:'',iconSize:[16,16],iconAnchor:[8,8],html:`<div class="xpin">${shapeSvg(l.shape,l.color)}<span class="xl">${esc(p.id)}${p.name?' · '+esc(p.name):''}</span></div>`}),zIndexOffset:-100})
+    .bindPopup(extPopup(l,p)).addTo(extLayer);}}
+}
+function layerCtl(){
+ const C=LF.Control.extend({options:{position:'topright'},onAdd(){const d=LF.DomUtil.create('div','lyrctl');LF.DomEvent.disableClickPropagation(d);LF.DomEvent.disableScrollPropagation(d);
+  d.addEventListener('click',async e=>{if(e.target.closest('.lyrbtn')){d.classList.toggle('open');return;}});
+  d.addEventListener('change',async e=>{const c=e.target;if(c.dataset.our!==undefined){ourOn=c.checked;if(ourOn)MAP.addLayer(mapLayer);else MAP.removeLayer(mapLayer);return;}
+   const l=LAYERS.find(x=>x.id===c.dataset.ly);if(l){l.on=c.checked;await persistLayers();MAP.closePopup();drawExt(true);}});
+  return d;}});
+ const ctl=new C();ctl.addTo(MAP);return ctl;
+}
+let LCTL=null;
+function renderLayerCtl(){
+ if(!MAP)return;const ls=liveLayers();
+ if(!ls.length){if(LCTL){LCTL.remove();LCTL=null;}return;}
+ if(!LCTL)LCTL=layerCtl();
+ LCTL.getContainer().innerHTML=`<button type="button" class="lyrbtn">${IC_LAYERS}<span>${T('Слоеве','Layers')}</span></button><div class="lyrbox">
+  <label><input type="checkbox" data-our ${ourOn?'checked':''}><span class="dot" style="background:var(--p1)"></span>${T('Наши обекти','Our sites')}</label>
+  ${ls.map(l=>`<label><input type="checkbox" data-ly="${esc(l.id)}" ${l.on?'checked':''}>${shapeSvg(l.shape,l.color,13)}${esc(l.op)} <small>${num(l.pts.length)}</small></label>`).join('')}</div>`;
+}
+function openLayerImport(pts,fname){
+ const ops=[...new Set([...liveLayers().map(l=>l.op),...OPS.filter(o=>!/^(A1|EuroTele|ETS)/i.test(o))])];
+ let col=LCOLORS[liveLayers().length%LCOLORS.length],shp='diamond';
+ const p=sheet(T('Слой от KML','Layer from KML'),`<p class="sub">${num(pts.length)} ${T('точки от','points from')} ${esc(fname)}. ${T('Ще са отделен слой само на картата – не се смесват с нашите обекти.','They become a separate layer on the map only – not mixed with our sites.')}</p>
+  <label class="f">${T('Оператор','Operator')}<input class="inp" id="lOp" list="lOps" placeholder="${T('напр. Vivacom','e.g. Vivacom')}"><datalist id="lOps">${ops.map(o=>`<option value="${esc(o)}">`).join('')}</datalist></label>
+  <div class="fsec"><h3>${T('Цвят','Colour')}</h3><div class="swatches">${LCOLORS.map(c=>`<button type="button" data-col="${c}" aria-pressed="${c===col}" style="background:${c}"></button>`).join('')}</div></div>
+  <div class="fsec"><h3>${T('Форма','Shape')}</h3><div class="seg">${LSHAPES.map(s=>`<button type="button" data-shp="${s}" aria-pressed="${s===shp}">${shapeSvg(s,'currentColor',16)}</button>`).join('')}</div></div>
+  <div id="lInfo"></div>
+  <div class="actions"><button class="btn sec" type="button" data-close>${T('Отказ','Cancel')}</button><button class="btn" type="button" id="lGo">${T('Запази слоя','Save layer')}</button></div>`);
+ const inp=p.querySelector('#lOp'),info=p.querySelector('#lInfo');
+ const upd=()=>{const op=inp.value.trim(),ex=liveLayers().find(l=>norm(l.op)===norm(op)),inBase=op?ALL.filter(r=>!r.del&&norm(r.own||'')===norm(op)).length:0;
+  if(ex){col=ex.color;shp=ex.shape;p.querySelectorAll('[data-col]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.col===col));p.querySelectorAll('[data-shp]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.shp===shp));}
+  info.innerHTML=(ex?`<p class="sub">${T('Слоят','The layer')} <b>${esc(ex.op)}</b> ${T('вече има','already has')} ${num(ex.pts.length)} ${T('точки – ще бъдат заменени с новите','points – they will be replaced with the new ones')} ${num(pts.length)}.</p>`:'')+
+   (inBase?`<label class="check"><input type="checkbox" id="lRm" checked><span>${T('Махни','Remove')} ${num(inBase)} ${T('обекта на','sites of')} ${esc(op)} ${T('от нашата база','from our database')}<br><small class="sub">${T('Ако по-рано си ги импортирал като обикновени обекти.','If you imported them earlier as ordinary sites.')}</small></span></label>`:'');};
+ inp.oninput=upd;inp.focus();
+ p.addEventListener('click',e=>{const c=e.target.closest('[data-col]'),s=e.target.closest('[data-shp]');
+  if(c){col=c.dataset.col;p.querySelectorAll('[data-col]').forEach(b=>b.setAttribute('aria-pressed',b===c));}
+  if(s){shp=s.dataset.shp;p.querySelectorAll('[data-shp]').forEach(b=>b.setAttribute('aria-pressed',b===s));}});
+ p.querySelector('#lGo').onclick=async()=>{const op=inp.value.trim();if(!op){inp.focus();return;}
+  let l=liveLayers().find(x=>norm(x.op)===norm(op));
+  if(!l){l={id:'l'+now().toString(36)+Math.random().toString(36).slice(2,5),op,on:true,del:0};LAYERS.push(l);}
+  Object.assign(l,{color:col,shape:shp,pts,u:now(),by:META.author,src:fname});await persistLayers();
+  const rm=p.querySelector('#lRm');
+  if(rm&&rm.checked){const t0=now();ALL.forEach(r=>{if(!r.del&&norm(r.own||'')===norm(op)){r.del=1;r.u=t0;r.by=META.author;}});await persist();rebuild();search();}
+  closeSheet();renderLayerCtl();drawExt();toast(T(`Слоят ${op} е запазен: ${pts.length} точки. Виж ги на картата.`,`Layer ${op} saved: ${pts.length} points. See them on the map.`));};
+ upd();
+}
+function openLayers(){
+ const ls=liveLayers();
+ const p=sheet(T('Други оператори','Other operators'),`<p class="sub">${T('Слоевете се виждат само на картата и могат да се включват и изключват от бутона „Слоеве“ на нея.','Layers are shown on the map only and can be switched on and off with its “Layers” button.')}</p>
+  ${ls.length?`<div class="group">${ls.map(l=>`<div class="row lyrrow">${shapeSvg(l.shape,l.color,16)}<span>${esc(l.op)}<small>${num(l.pts.length)} ${T('точки','points')} · ${fmtDate(l.u)}</small></span><button type="button" class="btn sec small" data-lrm="${esc(l.id)}">${T('Изтрий','Delete')}</button></div>`).join('')}</div>`:`<p class="sub">${T('Още няма слоеве.','No layers yet.')}</p>`}
+  <div class="actions"><button class="btn" type="button" id="lNew">${IC.plus}${T('Добави от KML или KMZ','Add from KML or KMZ')}</button></div>`);
+ p.addEventListener('click',async e=>{const b=e.target.closest('[data-lrm]');
+  if(b){if(!b.dataset.sure){b.dataset.sure=1;b.textContent=T('Сигурен ли си?','Sure?');return;}
+   const l=LAYERS.find(x=>x.id===b.dataset.lrm);if(l){l.del=1;l.pts=[];l.u=now();await persistLayers();}renderLayerCtl();drawExt();openLayers();return;}
+  if(e.target.closest('#lNew')){closeSheet();$('#fileKml').value='';$('#fileKml').click();}});
+}
 function drawMap(fit){
  if(!MAP||!mapOpen())return;
  mapLayer.clearLayers();
@@ -1024,6 +1122,7 @@ function drawMap(fit){
  }
  if(near.type==='me'&&me){LF.circle([me.lat,me.lon],{radius:me.acc,color:'#1a73e8',weight:1,fillColor:'#1a73e8',fillOpacity:.1,interactive:false}).addTo(mapLayer);
   LF.marker([me.lat,me.lon],{icon:LF.divIcon({className:'',html:`<div class="mewrap"><span class="ring"></span><svg class="arw" viewBox="0 0 24 32" width="24" height="32" aria-hidden="true"><path d="M12 30.5L1.8 17.5H7.6V1.5H16.4V17.5H22.2Z" fill="#1a73e8" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/></svg><span class="medot"></span></div>`,iconSize:[56,56],iconAnchor:[28,28]}),zIndexOffset:2000,interactive:false}).addTo(mapLayer);}
+ drawExt(true);
  $('#mapTitle').innerHTML=near.type==='me'?`Най-близки до теб · <b>${num(items.length)}</b>`:`Най-близки до <b>${esc(near.id)}</b> · ${num(items.length)}`;
  if(fit){const pts=[];if(o)pts.push([o.lat,o.lon]);items.slice(0,12).forEach(r=>pts.push([r.lat,r.lon]));
   if(pts.length>1)MAP.fitBounds(pts,{padding:[40,40],maxZoom:16});else if(pts.length)MAP.setView(pts[0],14);}
@@ -1119,6 +1218,7 @@ function openRoute(){
   ROUTE.done=cb.checked?[...new Set([...ROUTE.done,k])]:ROUTE.done.filter(x=>x!==k);saveRoute();openRoute();});
 }
 function drawRouteMap(fit){
+ setTimeout(drawExt,0);
  const rs=routeRecs();const pts=[];if(me)pts.push([me.lat,me.lon]);
  const left=rs.filter(r=>!isDone(r));
  if(me&&left.length)LF.polyline([[me.lat,me.lon],[left[0].lat,left[0].lon]],{color:'#1a73e8',weight:3,dashArray:'4 8',opacity:.8}).addTo(mapLayer);
@@ -1520,7 +1620,7 @@ function openMenu(){
  <div class="group">
   <button class="row" type="button" data-go="add">${IC.plus}<span>Добави обект<small>Ръчно или от текущото място</small></span></button>
   <button class="row" type="button" data-go="table">${IC.table}<span>Импорт от Excel или CSV<small>Само нови обекти или пълен обновен списък</small></span></button>
-  <button class="row" type="button" data-go="kml">${IC_PIN}<span>${T('Импорт от KML или KMZ','Import from KML or KMZ')}<small>${T('Точки от Google Earth/Maps, например обекти на друг оператор','Points from Google Earth/Maps, e.g. another operator’s sites')}</small></span></button>
+  <button class="row" type="button" data-go="layers">${IC_PIN}<span>${T('Други оператори (слоеве)','Other operators (layers)')}<small>${liveLayers().length?liveLayers().map(l=>esc(l.op)).join(', '):T('Точки от KML/KMZ – отделно, само на картата','Points from KML/KMZ – separate, map only')}</small></span></button>
   <button class="row" type="button" data-go="pkg">${IC.inbox}<span>Импорт на пакет<small>Слива се с твоята база, нищо не се губи</small></span></button>
  </div>
  <div class="gl">Споделяне</div>
@@ -1544,6 +1644,7 @@ function openSource(what){
  if(what==='add')openEdit(null);
  else if(what==='table'){closeSheet();$('#fileTable').value='';$('#fileTable').click();}
  else if(what==='kml'){closeSheet();$('#fileKml').value='';$('#fileKml').click();}
+ else if(what==='layers')openLayers();
  else if(what==='pkg'){closeSheet();$('#filePkg').value='';$('#filePkg').click();}
  else if(what==='export')openExport();
  else if(what==='wipe')openWipe();
@@ -1557,7 +1658,7 @@ function openWipe(){
  <div class="actions"><button class="btn sec" type="button" data-close>Отказ</button><button class="btn danger" type="button" id="wipeGo" disabled>Изтрий</button></div>`);
  const i=p.querySelector('#wipeIn'),b=p.querySelector('#wipeGo');
  i.oninput=()=>b.disabled=i.value.trim().toUpperCase()!==(LANG==='en'?'DELETE':'ИЗТРИЙ');
- b.onclick=async()=>{ALL=[];PROJECTS=[];PROJ=null;META.lastPkg=null;META.maps={};await persist();await persistProjects();renderProjHead();rebuild();closeSheet();search();toast('Всички данни са изтрити');};
+ b.onclick=async()=>{ALL=[];PROJECTS=[];LAYERS=[];await persistLayers();PROJ=null;META.lastPkg=null;META.maps={};await persist();await persistProjects();renderProjHead();rebuild();closeSheet();search();toast('Всички данни са изтрити');};
 }
 
 /* ====================== record actions ====================== */
@@ -1712,31 +1813,25 @@ function guess(h){const m={};const used=new Set();
 let IMP=null;
 function loadXLSX(){return window.XLSX?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src='vendor/xlsx.full.min.js';s.onload=res;s.onerror=()=>rej(new Error('Модулът за Excel не се зареди. Отвори приложението веднъж с интернет.'));document.head.appendChild(s);});}
 const hasCoordsMap=()=>(IMP.map.lat!==undefined&&IMP.map.lon!==undefined)||IMP.map.coords!==undefined;
-// KML/KMZ: points only (Placemark → Point); the operator is asked once and becomes the owner of every point
-function kmlRows(xml,op){
+// KML/KMZ → a separate layer of another operator's points (not mixed with our sites, not in search or filters)
+function kmlPoints(xml){
  const doc=new DOMParser().parseFromString(xml,'application/xml');
  if(doc.getElementsByTagName('parsererror').length)throw new Error('kml');
- const pms=[...doc.getElementsByTagName('Placemark')],keys=[],rows=[],taken=new Map(ALL.filter(r=>!r.del).map(r=>[String(r.id).toUpperCase(),r.own||'']));
  const txt=(el,tag)=>{const n=el.getElementsByTagName(tag)[0];return n?n.textContent.trim():'';};
- let n=0,noPt=0;
- for(const pm of pms){
-  const pt=pm.getElementsByTagName('Point')[0],c=pt&&txt(pt,'coordinates');
-  if(!c){noPt++;continue;}
-  const [lon,lat]=c.split(/[\s,]+/).filter(Boolean).map(Number);if(!isFinite(lat)||!isFinite(lon)){noPt++;continue;}
-  let id=txt(pm,'name')||`${op}-${++n}`;
-  // the same number already belongs to another owner → keep both apart
-  const o=taken.get(id.toUpperCase());if(o!==undefined&&norm(o)!==norm(op))id=`${id} (${op})`;
-  const ext={};
-  for(const d of pm.getElementsByTagName('Data')){const k=(d.getAttribute('name')||'').trim(),v=txt(d,'value');if(k&&v)ext[k]=v;}
-  for(const d of pm.getElementsByTagName('SimpleData')){const k=(d.getAttribute('name')||'').trim(),v=d.textContent.trim();if(k&&v)ext[k]=v;}
+ const pts=[];let n=0;
+ for(const pm of doc.getElementsByTagName('Placemark')){
+  const pt=pm.getElementsByTagName('Point')[0],c=pt&&txt(pt,'coordinates');if(!c)continue;
+  const [lon,lat]=c.split(/[\s,]+/).filter(Boolean).map(Number);if(!isFinite(lat)||!isFinite(lon))continue;
+  const x={};
+  for(const d of pm.getElementsByTagName('Data')){const k=(d.getAttribute('name')||'').trim(),v=txt(d,'value');if(k&&v)x[k]=v;}
+  for(const d of pm.getElementsByTagName('SimpleData')){const k=(d.getAttribute('name')||'').trim(),v=d.textContent.trim();if(k&&v)x[k]=v;}
   const desc=txt(pm,'description').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim().slice(0,300);
-  if(desc&&!Object.keys(ext).length)ext['KML описание']=desc;
-  Object.keys(ext).forEach(k=>{if(!keys.includes(k))keys.push(k);});
-  rows.push({id,name:txt(pm,'name'),lat,lon,ext});
+  const nm=txt(pm,'name');n++;
+  // a name like "SF1234 Lozenets" → ID + name; otherwise the whole name is the ID
+  const m=nm.match(/^([A-ZА-Я]{1,5}[-_]?\d{2,}\w*)[\s\-–_:]+(.+)$/i);
+  pts.push({id:m?m[1]:(nm||'#'+n),name:m?m[2].trim():(x.Name||x.name||x['Site Name']||''),lat:Math.round(lat*1e6)/1e6,lon:Math.round(lon*1e6)/1e6,x,desc});
  }
- const aoa=[['Site ID','Site Name','Site Owner','Latitude, dd','Longitude, dd',...keys]];
- rows.forEach(r=>aoa.push([r.id,r.name,op,r.lat,r.lon,...keys.map(k=>r.ext[k]||'')]));
- return {aoa,count:rows.length,noPt};
+ return pts;
 }
 async function readKml(f){
  if(/\.kmz$/i.test(f.name)){await loadXLSX();const z=XLSX.CFB.read(new Uint8Array(await f.arrayBuffer()),{type:'array'});
@@ -1745,19 +1840,9 @@ async function readKml(f){
  return await f.text();
 }
 $('#fileKml').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
- let xml;try{xml=await readKml(f);}catch(_){toast(T('Файлът не може да се прочете като KML/KMZ.','The file cannot be read as KML/KMZ.'));return;}
- const p=sheet(T('Импорт от KML','Import from KML'),`<p class="sub">${T('В KML файла няма оператор. Напиши чии са обектите – така ще можеш да ги филтрираш с бутоните горе.','The KML file has no operator. Type whose sites these are, so you can filter them with the buttons at the top.')}</p>
-  <label class="f">${T('Оператор','Operator')}<input class="inp" id="kOp" list="kOps" placeholder="${T('напр. Vivacom','e.g. Vivacom')}"><datalist id="kOps">${OPS.map(o=>`<option value="${esc(o)}">`).join('')}</datalist></label>
-  <div class="actions"><button class="btn sec" type="button" data-close>${T('Отказ','Cancel')}</button><button class="btn" type="button" id="kGo">${T('Напред','Next')}</button></div>`);
- const i=p.querySelector('#kOp');i.focus();
- const go=async()=>{const op=i.value.trim();if(!op){i.focus();return;}
-  busy(T('Чета файла','Reading the file'));
-  try{await loadXLSX();const k=kmlRows(xml,op);
-   if(!k.count){closeSheet();toast(T('Във файла няма точки (Point).','No points (Point) in the file.'));return;}
-   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(k.aoa),'KML');
-   IMP={name:f.name,wb,sheet:'KML',ownScope:op};prepSheet();IMP.parsed=parseRows();openTablePreview();
-  }catch(_){closeSheet();toast(T('Файлът не може да се прочете като KML/KMZ.','The file cannot be read as KML/KMZ.'));}};
- p.querySelector('#kGo').onclick=go;i.onkeydown=ev=>{if(ev.key==='Enter')go();};
+ let pts;try{pts=kmlPoints(await readKml(f));}catch(_){toast(T('Файлът не може да се прочете като KML/KMZ.','The file cannot be read as KML/KMZ.'));return;}
+ if(!pts.length){toast(T('Във файла няма точки (Point).','No points (Point) in the file.'));return;}
+ openLayerImport(pts,f.name);
 });
 $('#fileTable').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
  busy('Чета файла');
@@ -2008,7 +2093,7 @@ function openMergePreview(pkg){
 
 /* ====================== start ====================== */
 (async()=>{
- try{await idb.open();ALL=(await idb.get('sites'))||[];META={...META,...((await idb.get('meta'))||{})};PROJECTS=(await idb.get('projects'))||[];DEFS=(await idb.get('defs'))||DEFAULT_DEFS.map(d=>({...d}));}
+ try{await idb.open();ALL=(await idb.get('sites'))||[];META={...META,...((await idb.get('meta'))||{})};PROJECTS=(await idb.get('projects'))||[];LAYERS=(await idb.get('layers'))||[];DEFS=(await idb.get('defs'))||DEFAULT_DEFS.map(d=>({...d}));}
  catch(e){list.innerHTML='<div class="empty"><strong>Хранилището на браузъра е недостъпно</strong><span>Провери дали не си в частен режим (Private) на Safari.</span></div>';return;}
  $('#langTxt').textContent=LANG==='en'?'БГ':'EN';$('#langBtn').setAttribute('aria-label',LANG==='en'?'Превключи на български':'Switch to English');
  $('#langBtn').onclick=()=>{try{localStorage.setItem('lang',LANG==='en'?'bg':'en')}catch(_){}location.reload();};
