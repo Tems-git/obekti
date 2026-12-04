@@ -537,6 +537,7 @@ details.det[open]{background:var(--surface-2)}
 <div class="routebar" id="routeBar" hidden><div class="wrap rbin"><span class="rbic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2.2"/><path d="M8.2 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6"/><circle cx="18" cy="5" r="2.2"/></svg></span><span id="rbTxt"></span><button class="btn small" type="button" id="rbOpen">Отвори</button></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <input type="file" id="fileTable" accept=".xlsx,.xls,.csv,.txt,.ods" hidden>
+<input type="file" id="fileKml" accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz" hidden>
 <input type="file" id="filePkg" hidden>
 <input type="file" id="fileProj" accept=".xlsx,.xls,.csv,.txt,.ods" hidden>
 
@@ -672,7 +673,7 @@ if(LANG==='en'){
   .observe(document.body,{childList:true,subtree:true,characterData:true});
 }
 
-const APP_VER='47';
+const APP_VER='48';
 /* ====================== helpers ====================== */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1519,6 +1520,7 @@ function openMenu(){
  <div class="group">
   <button class="row" type="button" data-go="add">${IC.plus}<span>Добави обект<small>Ръчно или от текущото място</small></span></button>
   <button class="row" type="button" data-go="table">${IC.table}<span>Импорт от Excel или CSV<small>Само нови обекти или пълен обновен списък</small></span></button>
+  <button class="row" type="button" data-go="kml">${IC_PIN}<span>${T('Импорт от KML или KMZ','Import from KML or KMZ')}<small>${T('Точки от Google Earth/Maps, например обекти на друг оператор','Points from Google Earth/Maps, e.g. another operator’s sites')}</small></span></button>
   <button class="row" type="button" data-go="pkg">${IC.inbox}<span>Импорт на пакет<small>Слива се с твоята база, нищо не се губи</small></span></button>
  </div>
  <div class="gl">Споделяне</div>
@@ -1541,6 +1543,7 @@ function openMenu(){
 function openSource(what){
  if(what==='add')openEdit(null);
  else if(what==='table'){closeSheet();$('#fileTable').value='';$('#fileTable').click();}
+ else if(what==='kml'){closeSheet();$('#fileKml').value='';$('#fileKml').click();}
  else if(what==='pkg'){closeSheet();$('#filePkg').value='';$('#filePkg').click();}
  else if(what==='export')openExport();
  else if(what==='wipe')openWipe();
@@ -1709,6 +1712,53 @@ function guess(h){const m={};const used=new Set();
 let IMP=null;
 function loadXLSX(){return window.XLSX?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src='vendor/xlsx.full.min.js';s.onload=res;s.onerror=()=>rej(new Error('Модулът за Excel не се зареди. Отвори приложението веднъж с интернет.'));document.head.appendChild(s);});}
 const hasCoordsMap=()=>(IMP.map.lat!==undefined&&IMP.map.lon!==undefined)||IMP.map.coords!==undefined;
+// KML/KMZ: points only (Placemark → Point); the operator is asked once and becomes the owner of every point
+function kmlRows(xml,op){
+ const doc=new DOMParser().parseFromString(xml,'application/xml');
+ if(doc.getElementsByTagName('parsererror').length)throw new Error('kml');
+ const pms=[...doc.getElementsByTagName('Placemark')],keys=[],rows=[],taken=new Map(ALL.filter(r=>!r.del).map(r=>[String(r.id).toUpperCase(),r.own||'']));
+ const txt=(el,tag)=>{const n=el.getElementsByTagName(tag)[0];return n?n.textContent.trim():'';};
+ let n=0,noPt=0;
+ for(const pm of pms){
+  const pt=pm.getElementsByTagName('Point')[0],c=pt&&txt(pt,'coordinates');
+  if(!c){noPt++;continue;}
+  const [lon,lat]=c.split(/[\s,]+/).filter(Boolean).map(Number);if(!isFinite(lat)||!isFinite(lon)){noPt++;continue;}
+  let id=txt(pm,'name')||`${op}-${++n}`;
+  // the same number already belongs to another owner → keep both apart
+  const o=taken.get(id.toUpperCase());if(o!==undefined&&norm(o)!==norm(op))id=`${id} (${op})`;
+  const ext={};
+  for(const d of pm.getElementsByTagName('Data')){const k=(d.getAttribute('name')||'').trim(),v=txt(d,'value');if(k&&v)ext[k]=v;}
+  for(const d of pm.getElementsByTagName('SimpleData')){const k=(d.getAttribute('name')||'').trim(),v=d.textContent.trim();if(k&&v)ext[k]=v;}
+  const desc=txt(pm,'description').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim().slice(0,300);
+  if(desc&&!Object.keys(ext).length)ext['KML описание']=desc;
+  Object.keys(ext).forEach(k=>{if(!keys.includes(k))keys.push(k);});
+  rows.push({id,name:txt(pm,'name'),lat,lon,ext});
+ }
+ const aoa=[['Site ID','Site Name','Site Owner','Latitude, dd','Longitude, dd',...keys]];
+ rows.forEach(r=>aoa.push([r.id,r.name,op,r.lat,r.lon,...keys.map(k=>r.ext[k]||'')]));
+ return {aoa,count:rows.length,noPt};
+}
+async function readKml(f){
+ if(/\.kmz$/i.test(f.name)){await loadXLSX();const z=XLSX.CFB.read(new Uint8Array(await f.arrayBuffer()),{type:'array'});
+  const e=z.FileIndex.find((x,i)=>/\.kml$/i.test(z.FullPaths[i])&&x.content);if(!e)throw new Error('kml');
+  return new TextDecoder('utf-8').decode(e.content instanceof Uint8Array?e.content:new Uint8Array(e.content));}
+ return await f.text();
+}
+$('#fileKml').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
+ let xml;try{xml=await readKml(f);}catch(_){toast(T('Файлът не може да се прочете като KML/KMZ.','The file cannot be read as KML/KMZ.'));return;}
+ const p=sheet(T('Импорт от KML','Import from KML'),`<p class="sub">${T('В KML файла няма оператор. Напиши чии са обектите – така ще можеш да ги филтрираш с бутоните горе.','The KML file has no operator. Type whose sites these are, so you can filter them with the buttons at the top.')}</p>
+  <label class="f">${T('Оператор','Operator')}<input class="inp" id="kOp" list="kOps" placeholder="${T('напр. Vivacom','e.g. Vivacom')}"><datalist id="kOps">${OPS.map(o=>`<option value="${esc(o)}">`).join('')}</datalist></label>
+  <div class="actions"><button class="btn sec" type="button" data-close>${T('Отказ','Cancel')}</button><button class="btn" type="button" id="kGo">${T('Напред','Next')}</button></div>`);
+ const i=p.querySelector('#kOp');i.focus();
+ const go=async()=>{const op=i.value.trim();if(!op){i.focus();return;}
+  busy(T('Чета файла','Reading the file'));
+  try{await loadXLSX();const k=kmlRows(xml,op);
+   if(!k.count){closeSheet();toast(T('Във файла няма точки (Point).','No points (Point) in the file.'));return;}
+   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(k.aoa),'KML');
+   IMP={name:f.name,wb,sheet:'KML',ownScope:op};prepSheet();IMP.parsed=parseRows();openTablePreview();
+  }catch(_){closeSheet();toast(T('Файлът не може да се прочете като KML/KMZ.','The file cannot be read as KML/KMZ.'));}};
+ p.querySelector('#kGo').onclick=go;i.onkeydown=ev=>{if(ev.key==='Enter')go();};
+});
 $('#fileTable').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;
  busy('Чета файла');
  try{await loadXLSX();
@@ -1818,7 +1868,8 @@ function openTablePreview(){
   if(same(c,r))eq++;else chg.push(r);}
  // objects missing from the file are offered for removal only when the file looks like a full list
  const keys=new Set(pr.recs.map(r=>r.k));
- const miss=L.length&&(eq+chg.length)>=L.length*0.5?L.filter(r=>!keys.has(r.k)):[];
+ const scope=IMP.ownScope?L.filter(r=>norm(r.own||'')===norm(IMP.ownScope)):L;
+ const miss=scope.length&&(eq+chg.length)>=scope.length*0.5?scope.filter(r=>!keys.has(r.k)):[];
  const nf=(IMP.pending||[]).filter(d=>!liveDefs().some(x=>norm(x.name)===norm(d.name)));
  const p=sheet('Импорт: '+IMP.name,`
  <div class="sum"><div class="good"><span>Нови</span><b>${num(add.length)}</b></div><div class="chg"><span>Променени</span><b>${num(chg.length)}</b></div><div><span>Без промяна</span><b>${num(eq)}</b></div>${noc?`<div><span>Пропуснати (нови без координати)</span><b>${num(noc)}</b></div>`:''}
